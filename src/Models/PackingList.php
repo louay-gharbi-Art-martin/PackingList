@@ -68,15 +68,32 @@ class PackingList
             }
 
             $shipDateTime = new \DateTime($shipDateString);
-            $finalReference = ReferenceGenerator::generate('packing_list_reference_pattern', $lastId, $siteId, $siteCodePlaceholder, $shipDateTime);
 
+            // Reessai sur violation d'unicite (SQLSTATE 23000) : on regenere une nouvelle reference
+            // en consommant un nouveau compteur, jusqu'a 3 tentatives.
             $sqlUpdate = "UPDATE packing_lists SET reference = :reference WHERE id = :id";
             $stmtUpdate = $pdo->prepare($sqlUpdate);
-            $stmtUpdate->bindParam(':reference', $finalReference, PDO::PARAM_STR);
-            $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
-
-            if (!$stmtUpdate->execute()) {
-                $pdo->rollBack(); return false; 
+            $maxRetries = 3;
+            $attempt = 0;
+            while (true) {
+                $attempt++;
+                $finalReference = ReferenceGenerator::generate('packing_list_reference_pattern', $lastId, $siteId, $siteCodePlaceholder, $shipDateTime);
+                $stmtUpdate->bindParam(':reference', $finalReference, PDO::PARAM_STR);
+                $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
+                try {
+                    if (!$stmtUpdate->execute()) {
+                        $pdo->rollBack();
+                        return false;
+                    }
+                    break;
+                } catch (PDOException $e) {
+                    if ($e->getCode() === '23000' && $attempt < $maxRetries) {
+                        error_log("PackingList::create - collision unicite reference (tentative {$attempt}), nouveau tirage.");
+                        continue;
+                    }
+                    $pdo->rollBack();
+                    throw $e;
+                }
             }
 
             $pdo->commit();

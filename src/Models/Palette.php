@@ -84,22 +84,48 @@ class Palette
                 return false;
             }
 
-            $finalCode = ReferenceGenerator::generate('palette_code_pattern', $lastId, $siteIdForGenerator, $siteCodePlaceholder, new DateTime());
+            // Reessai sur violation d'unicite (SQLSTATE 23000) jusqu'a 3 tentatives.
+            // QR genere a la premiere tentative reussie pour eviter les fichiers orphelins.
+            $sqlUpdate = "UPDATE palettes SET code = :code, qr_code_path = :qr_code_path, updated_at = NOW() WHERE id = :id";
+            $stmtUpdate = $pdo->prepare($sqlUpdate);
+            $maxRetries = 3;
+            $attempt = 0;
+            $finalCode = '';
+            $dbQrCodePath = null;
+            while (true) {
+                $attempt++;
+                $finalCode = ReferenceGenerator::generate('palette_code_pattern', $lastId, $siteIdForGenerator, $siteCodePlaceholder, new DateTime());
+                try {
+                    // Tentative d'update sans QR d'abord pour valider l'unicite.
+                    $stmtUpdate->bindParam(':code', $finalCode, PDO::PARAM_STR);
+                    $stmtUpdate->bindValue(':qr_code_path', null, PDO::PARAM_NULL);
+                    $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
+                    if (!$stmtUpdate->execute()) {
+                        $pdo->rollBack();
+                        error_log("Palette::create [ID:{$lastId}] - Échec UPDATE (errorInfo): " . implode(";", $stmtUpdate->errorInfo()));
+                        return false;
+                    }
+                    break;
+                } catch (PDOException $e) {
+                    if ($e->getCode() === '23000' && $attempt < $maxRetries) {
+                        error_log("Palette::create - collision unicite code (tentative {$attempt}), nouveau tirage.");
+                        continue;
+                    }
+                    $pdo->rollBack();
+                    throw $e;
+                }
+            }
+
+            // Code unique acquis : generer le QR et mettre a jour le chemin.
             $qrCodeService = new QrCodeService();
             $qrCodeFilenameBase = 'palette_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $finalCode) . '_' . $lastId;
             $generatedQrPath = $qrCodeService->generateAndSavePaletteQrCode($finalCode, $qrCodeFilenameBase, $finalCode);
             $dbQrCodePath = ($generatedQrPath !== false && is_string($generatedQrPath)) ? $generatedQrPath : null;
-
-            $sqlUpdate = "UPDATE palettes SET code = :code, qr_code_path = :qr_code_path, updated_at = NOW() WHERE id = :id";
-            $stmtUpdate = $pdo->prepare($sqlUpdate);
-            $stmtUpdate->bindParam(':code', $finalCode, PDO::PARAM_STR);
-            $stmtUpdate->bindValue(':qr_code_path', $dbQrCodePath, $dbQrCodePath === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
-            $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
-
-            if (!$stmtUpdate->execute()) {
-                $pdo->rollBack();
-                error_log("Palette::create [ID:{$lastId}] - Échec de la mise à jour (code et/ou qr_code_path). Erreur: " . implode(";", $stmtUpdate->errorInfo()));
-                return false;
+            if ($dbQrCodePath !== null) {
+                $stmtQr = $pdo->prepare("UPDATE palettes SET qr_code_path = :qr WHERE id = :id");
+                $stmtQr->bindValue(':qr', $dbQrCodePath, PDO::PARAM_STR);
+                $stmtQr->bindValue(':id', $lastId, PDO::PARAM_INT);
+                $stmtQr->execute();
             }
 
             $pdo->commit();
