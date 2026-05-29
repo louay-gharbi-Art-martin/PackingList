@@ -510,6 +510,7 @@ $(document).ready(function() {
     initializeDataTable('#permissionsTable', [[1, "asc"]], [{ "orderable": false, "targets": [3] }]);
     initializeDataTable('#sitesTable', [[2, "asc"]], [{ "orderable": false, "targets": [7] }]);
     initializeDataTable('#palettesTableOnPLShowPage', [[5, "desc"]], [{ "orderable": false, "targets": [0, 6] }]);
+    initializeDataTable('#allPalettesTable', [[9, "desc"]], [{ "orderable": false, "targets": [0, 10] }]);
     initializeDataTable('#colisTableOnPaletteDetail', [], [{ "orderable": false, "targets": [8] }], -1, { ordering: false, paging: false });
     initializeDataTable('#deviationsFollowUpTable', [], [], 50, { "searching": true });
 
