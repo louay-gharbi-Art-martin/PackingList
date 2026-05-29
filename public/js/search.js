@@ -53,18 +53,45 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
+            const token = window.csrfToken ? window.csrfToken() : '';
+            if (!token) {
+                // Page chargee avant deploiement CSRF, ou meta manquante : on recharge.
+                resultsContainer.innerHTML = `<div class="alert alert-warning">Session expiree. Rechargement en cours...</div>`;
+                setTimeout(() => window.location.reload(), 800);
+                return;
+            }
             const response = await fetch(apiUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-Token': window.csrfToken ? window.csrfToken() : ''
+                    'X-CSRF-Token': token
                 },
                 body: JSON.stringify({ query: query })
             });
-            if (!response.ok) throw new Error(`Erreur réseau (${response.status}) lors de la recherche.`);
-            const data = await response.json();
-            
+
+            // Tenter de parser le body comme JSON meme si la response n est pas ok
+            // (notre middleware CSRF renvoie du JSON sur erreur).
+            let payload = null;
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                try { payload = await response.json(); } catch (_) { /* body non-JSON */ }
+            }
+
+            if (!response.ok) {
+                // CSRF expire : auto-reload pour recuperer un nouveau token
+                if (payload && payload.reload) {
+                    resultsContainer.innerHTML = `<div class="alert alert-warning">Session expiree. Rechargement en cours...</div>`;
+                    setTimeout(() => window.location.reload(), 800);
+                    return;
+                }
+                const msg = (payload && payload.error)
+                    ? payload.error
+                    : `Erreur (${response.status}) lors de la recherche.`;
+                throw new Error(msg);
+            }
+
+            const data = payload !== null ? payload : await response.json();
             if (type === 'of' || type === 'sku') {
                 renderRecapResult(data);
             } else {
@@ -72,7 +99,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             console.error('Erreur de recherche:', error);
-            resultsContainer.innerHTML = `<div class="alert alert-danger">Une erreur est survenue.</div>`;
+            const safe = (error && error.message) ? String(error.message).replace(/[<>]/g, '') : 'Une erreur est survenue.';
+            resultsContainer.innerHTML = `<div class="alert alert-danger">${safe}</div>`;
         } finally {
             spinner.style.display = 'none';
         }
