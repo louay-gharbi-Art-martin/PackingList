@@ -3,7 +3,18 @@
 Ces scripts SQL sont **a appliquer manuellement** dans l ordre indique ci-dessous,
 apres sauvegarde de la base de production.
 
-> **Aucun script n a ete execute automatiquement par l agent.**
+## Etat d application (base locale `packing_list_db`)
+
+> Applique le **2026-05-29 11:06** apres sauvegarde
+> `database/backup_pre_migrations_20260529_110559.sql` (7.1 Mo).
+
+| Script | Statut | Verification |
+|--------|:------:|--------------|
+| `2026_05_29_login_attempts.sql` | applique | table creee + index `idx_lookup` present |
+| `2026_05_29_unique_constraints.sql` | applique | 3 UNIQUE creees (`uq_palettes_code` 234 entrees, `uq_pl_reference` 45, `uq_colis_package` 10697) — aucun doublon prealable |
+| `2026_05_29_theoretical_exports_align.sql` | **NON applique (skip volontaire)** | `DESCRIBE theoretical_exports` confirme `article_reference` et `packing_list_id` deja en place |
+
+A appliquer separement en production en suivant la meme procedure.
 
 ## Ordre d execution
 
