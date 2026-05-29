@@ -12,7 +12,10 @@ class Request
     private array $getParams;
     private array $postParams;
     private array $serverParams;
-    private mixed $jsonPayload = null; // Pour les requêtes JSON
+    /** Corps brut lu une seule fois au constructeur (php://input non-rejouable en sortie SAPI). */
+    private string $rawBody = '';
+    /** Payload JSON decode si Content-Type=application/json (sinon tableau vide). */
+    private array $jsonPayload = [];
     private string $method;
     private string $uri;
     private string $path;
@@ -20,6 +23,11 @@ class Request
     /**
      * Constructeur.
      * Initialise les propriétés de la requête à partir des superglobales PHP.
+     *
+     * IMPORTANT : php://input n est pas garanti rejouable selon le SAPI et la
+     * configuration. On le lit UNE SEULE FOIS ici et on met en cache, pour que
+     * tout consommateur en aval (middleware CSRF puis controleur) puisse y
+     * acceder sans dependre de l ordre d execution.
      */
     public function __construct()
     {
@@ -32,14 +40,27 @@ class Request
         // Déterminer le chemin sans les paramètres GET
         $this->path = parse_url($this->uri, PHP_URL_PATH) ?: '/';
 
-        // Gérer le payload JSON si le Content-Type est application/json
-        if (str_contains($this->server('CONTENT_TYPE', ''), 'application/json')) {
-            $input = file_get_contents('php://input');
-            if ($input) {
-                $this->jsonPayload = json_decode($input, true);
-                // Si json_decode échoue, jsonPayload sera null, ce qui est gérable.
+        // Lecture systematique du corps brut (sauf GET ou similaire ou il est vide).
+        // file_get_contents retourne false en cas d echec, normalise en chaine vide.
+        $raw = @file_get_contents('php://input');
+        $this->rawBody = is_string($raw) ? $raw : '';
+
+        // Decoder en JSON seulement si Content-Type le signale, sinon laisser
+        // jsonPayload = [] (acces par defaut sans erreur).
+        if ($this->rawBody !== '' && str_contains((string) $this->server('CONTENT_TYPE', ''), 'application/json')) {
+            $decoded = json_decode($this->rawBody, true);
+            if (is_array($decoded)) {
+                $this->jsonPayload = $decoded;
             }
         }
+    }
+
+    /**
+     * Retourne le corps brut de la requete (cache, lu une seule fois au constructeur).
+     */
+    public function getRawBody(): string
+    {
+        return $this->rawBody;
     }
 
     /**
@@ -147,10 +168,7 @@ class Request
      */
     public function json(string $key, mixed $default = null): mixed
     {
-        if (is_array($this->jsonPayload)) {
-            return $this->jsonPayload[$key] ?? $default;
-        }
-        return $default;
+        return $this->jsonPayload[$key] ?? $default;
     }
 
     /**
@@ -160,7 +178,7 @@ class Request
      */
     public function allJson(): ?array
     {
-        return is_array($this->jsonPayload) ? $this->jsonPayload : null;
+        return !empty($this->jsonPayload) ? $this->jsonPayload : null;
     }
 
     /**

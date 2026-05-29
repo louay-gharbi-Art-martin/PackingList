@@ -42,8 +42,9 @@ class SearchController extends BaseController
      */
     public function ajaxSearch(Request $request): Response
     {
-        $postData = json_decode(file_get_contents('php://input'), true);
-        $query = trim($postData['query'] ?? '');
+        // Lecture via Request->json() (corps lu une seule fois au constructeur,
+        // pas de re-lecture de php://input qui n est pas garanti rejouable).
+        $query = trim((string) $request->json('query', ''));
 
         if (empty($query)) {
             return $this->json([]);
@@ -147,8 +148,7 @@ class SearchController extends BaseController
     public function ajaxSearchByOf(Request $request): Response
     {
         try {
-            $postData = json_decode(file_get_contents('php://input'), true);
-            $query = trim($postData['query'] ?? '');
+            $query = trim((string) $request->json('query', ''));
 
             if (empty($query)) {
                 return $this->json(['error' => 'OF number is required'], 400);
@@ -175,8 +175,7 @@ class SearchController extends BaseController
     public function ajaxSearchBySku(Request $request): Response
     {
         try {
-            $postData = json_decode(file_get_contents('php://input'), true);
-            $query = trim($postData['query'] ?? '');
+            $query = trim((string) $request->json('query', ''));
 
             if (empty($query)) {
                 return $this->json(['error' => 'SKU is required'], 400);

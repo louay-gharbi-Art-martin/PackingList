@@ -246,14 +246,42 @@ class Colis
      */
     public static function moveToPalette(int $colisId, int $newPaletteId): bool
     {
-        $sql = "UPDATE colis SET palette_id = :new_palette_id, updated_at = NOW() WHERE id = :colis_id";
-        
         try {
             $pdo = getPDO();
-            $stmt = $pdo->prepare($sql);
-            $stmt->bindParam(':new_palette_id', $newPaletteId, PDO::PARAM_INT);
-            $stmt->bindParam(':colis_id', $colisId, PDO::PARAM_INT);
-            
+
+            // Resoudre la palette effective du colis : si colis enfant (palette_id NULL,
+            // parent_colis_id defini), on remonte au parent pour trouver la palette source.
+            $colis = self::findById($colisId);
+            if (!$colis) {
+                error_log("Colis::moveToPalette - colis {$colisId} introuvable.");
+                return false;
+            }
+            $sourcePaletteId = $colis->palette_id;
+            if ($sourcePaletteId === null && $colis->parent_colis_id !== null) {
+                $parent = self::findById($colis->parent_colis_id);
+                $sourcePaletteId = $parent?->palette_id;
+            }
+
+            $sourcePalette = $sourcePaletteId !== null ? Palette::findById((int)$sourcePaletteId) : null;
+            $destPalette   = Palette::findById($newPaletteId);
+
+            if (!$sourcePalette || !$destPalette) {
+                error_log("Colis::moveToPalette - palette source ou destination introuvable (colis {$colisId} -> palette {$newPaletteId}).");
+                return false;
+            }
+
+            // INVARIANT METIER : aucun deplacement inter-Packing-List ne doit etre possible.
+            // Backstop modele : defense en profondeur, independant du chemin d'appel.
+            if ((int)$sourcePalette->packing_list_id !== (int)$destPalette->packing_list_id) {
+                error_log("Colis::moveToPalette - REFUS inter-PL : colis {$colisId} "
+                    . "(PL {$sourcePalette->packing_list_id}) -> palette {$newPaletteId} "
+                    . "(PL {$destPalette->packing_list_id}).");
+                return false;
+            }
+
+            $stmt = $pdo->prepare("UPDATE colis SET palette_id = :pid, updated_at = NOW() WHERE id = :cid");
+            $stmt->bindValue(':pid', $newPaletteId, PDO::PARAM_INT);
+            $stmt->bindValue(':cid', $colisId, PDO::PARAM_INT);
             return $stmt->execute();
         } catch (PDOException $e) {
             error_log("Erreur Colis::moveToPalette pour colis ID {$colisId} vers palette ID {$newPaletteId}: " . $e->getMessage());
@@ -287,6 +315,16 @@ class Colis
             $pdo = getPDO();
             $pdo->beginTransaction();
 
+            // Resoudre la PL de destination UNE seule fois pour la boucle.
+            $destPalette = Palette::findById($newPaletteId);
+            if (!$destPalette) {
+                $pdo->rollBack();
+                $result['success'] = false;
+                $result['errors'][] = "Palette de destination introuvable.";
+                return $result;
+            }
+            $destPlId = (int)$destPalette->packing_list_id;
+
             $allAffectedIds = [];
 
             foreach ($colisIds as $colisId) {
@@ -311,6 +349,24 @@ class Colis
                 // Éviter les doublons
                 if (in_array($colisId, $allAffectedIds)) {
                     continue;
+                }
+
+                // INVARIANT METIER : refuser TOUT le lot si le colis traite n'est pas
+                // dans la meme PL que la palette de destination. "Tout ou rien".
+                // Les enfants suivent le parent ; il suffit donc de verifier le parent.
+                $colisSourcePaletteId = $colis->palette_id;
+                if ($colisSourcePaletteId === null && $colis->parent_colis_id !== null) {
+                    $p = self::findById($colis->parent_colis_id);
+                    $colisSourcePaletteId = $p?->palette_id;
+                }
+                $colisSourcePalette = $colisSourcePaletteId !== null ? Palette::findById((int)$colisSourcePaletteId) : null;
+                if (!$colisSourcePalette || (int)$colisSourcePalette->packing_list_id !== $destPlId) {
+                    if ($pdo->inTransaction()) { $pdo->rollBack(); }
+                    $result['success'] = false;
+                    $result['errors'][] = "Deplacement inter-Packing-List refuse : le colis ID {$colisId} "
+                        . "n'appartient pas a la meme Packing List que la palette de destination. "
+                        . "Aucun colis n'a ete deplace.";
+                    return $result;
                 }
 
                 // Déplacer le colis parent
