@@ -801,17 +801,8 @@ class ColisController extends BaseController
             return $this->redirect($redirectUrl);
         }
 
-        // Cloisonnement par site : tous les colis sélectionnés doivent appartenir
-        // au périmètre de l'utilisateur. Refuser tout l'ensemble si l'un sort.
-        $currentUser = Auth::user();
-        foreach ($colisIds as $cid) {
-            $c = Colis::findById($cid);
-            if (!$c || ($currentUser && !$c->isAccessibleBy($currentUser))) {
-                $this->flash(FLASH_ERROR, "Un ou plusieurs colis sélectionnés ne vous sont pas accessibles.");
-                return $this->redirect($sourcePaletteId ? '/palettes/show/' . $sourcePaletteId : $redirectUrl);
-            }
-        }
-
+        // 1) Resoudre et valider la palette de DESTINATION en premier : on a besoin
+        //    de son packing_list_id pour la garde inter-PL par-colis qui suit.
         $destinationPalette = Palette::findByCode($destinationPaletteCode);
         if (!$destinationPalette) {
             $this->flash(FLASH_ERROR, "Palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" non trouvée.");
@@ -833,16 +824,33 @@ class ColisController extends BaseController
             }
             return $this->redirect($redirectUrl);
         }
+        $destPlId = (int) $destinationPalette->packing_list_id;
 
-        // Regle metier critique : interdire le deplacement entre PL differentes.
-        // On compare la PL de la palette source (declaree en POST) a celle de la destination.
-        if ($sourcePaletteId) {
-            $sourcePalette = Palette::findById($sourcePaletteId);
-            if ($sourcePalette && (int)$destinationPalette->packing_list_id !== (int)$sourcePalette->packing_list_id) {
-                $this->flash(FLASH_ERROR, "Le deplacement est interdit : la palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" appartient a une autre Packing List que la palette source.");
+        // 2) Boucle unique sur les colis selectionnes : valide
+        //    - le cloisonnement par site (Phase 3),
+        //    - l'invariant inter-PL (chaque colis doit appartenir a la meme PL
+        //      que la destination). La PL source est DERIVEE DU COLIS lui-meme,
+        //    jamais du POST source_palette_id (qui pouvait etre vide ou forge).
+        $currentUser = Auth::user();
+        foreach ($colisIds as $cid) {
+            $c = Colis::findById($cid);
+            if (!$c || ($currentUser && !$c->isAccessibleBy($currentUser))) {
+                $this->flash(FLASH_ERROR, "Un ou plusieurs colis sélectionnés ne vous sont pas accessibles.");
+                return $this->redirect($sourcePaletteId ? '/palettes/show/' . $sourcePaletteId : $redirectUrl);
+            }
+            // Resoudre la palette effective du colis (parent si colis enfant).
+            $cPaletteId = $c->palette_id;
+            if ($cPaletteId === null && $c->parent_colis_id !== null) {
+                $cParent = Colis::findById($c->parent_colis_id);
+                $cPaletteId = $cParent?->palette_id;
+            }
+            $cPalette = $cPaletteId !== null ? Palette::findById((int) $cPaletteId) : null;
+            if (!$cPalette || (int) $cPalette->packing_list_id !== $destPlId) {
+                $this->flash(FLASH_ERROR, "Déplacement refusé : un ou plusieurs colis sélectionnés "
+                    . "n'appartiennent pas à la même Packing List que la palette de destination.");
                 $_SESSION['show_massive_move_modal'] = true;
                 $_SESSION['massive_move_colis_ids'] = $colisIds;
-                return $this->redirect('/palettes/show/' . $sourcePaletteId);
+                return $this->redirect($sourcePaletteId ? '/palettes/show/' . $sourcePaletteId : $redirectUrl);
             }
         }
 
