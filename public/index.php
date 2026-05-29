@@ -177,9 +177,12 @@ if ($request->getMethod() === 'POST') {
                || str_contains($ctype, 'application/json');
 
         if ($isAjax) {
+            // 403 (Forbidden) plutot que 419 non-IANA (Apache transforme en 500).
+            // Le champ "reload":true signale au JS qu un reload de page resoudra.
             $resp = Response::json([
                 'error' => 'Jeton de sécurité invalide ou expiré. Rechargez la page.',
-            ], 419);
+                'reload' => true,
+            ], 403);
         } else {
             if (session_status() === PHP_SESSION_NONE) { session_start(); }
             $_SESSION[FLASH_ERROR] = "Votre session a expiré ou le jeton de sécurité est invalide. Veuillez réessayer.";

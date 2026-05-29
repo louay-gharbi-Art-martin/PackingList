@@ -511,6 +511,14 @@ class ColisController extends BaseController
             return $this->redirect('/palettes/show/' . $sourcePaletteId);
         }
 
+        // Regle metier critique : interdire le deplacement entre PL differentes.
+        if ((int)$destinationPalette->packing_list_id !== (int)$sourcePalette->packing_list_id) {
+            $this->flash(FLASH_ERROR, "Le deplacement est interdit : la palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" appartient a une autre Packing List que la palette source.");
+            $_SESSION['show_move_colis_modal_for_colis_id'] = $colisId;
+            $_SESSION['move_colis_error_destination_code'] = $destinationPaletteCode;
+            return $this->redirect('/palettes/show/' . $sourcePaletteId);
+        }
+
         if ($destinationPalette->status !== 'open') {
             $this->flash(FLASH_ERROR, "La palette de destination \"".htmlspecialchars($destinationPaletteCode)."\" n'est pas ouverte.");
             $_SESSION['show_move_colis_modal_for_colis_id'] = $colisId;
@@ -826,12 +834,25 @@ class ColisController extends BaseController
             return $this->redirect($redirectUrl);
         }
 
+        // Regle metier critique : interdire le deplacement entre PL differentes.
+        // On compare la PL de la palette source (declaree en POST) a celle de la destination.
+        if ($sourcePaletteId) {
+            $sourcePalette = Palette::findById($sourcePaletteId);
+            if ($sourcePalette && (int)$destinationPalette->packing_list_id !== (int)$sourcePalette->packing_list_id) {
+                $this->flash(FLASH_ERROR, "Le deplacement est interdit : la palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" appartient a une autre Packing List que la palette source.");
+                $_SESSION['show_massive_move_modal'] = true;
+                $_SESSION['massive_move_colis_ids'] = $colisIds;
+                return $this->redirect('/palettes/show/' . $sourcePaletteId);
+            }
+        }
+
         // Vérification de capacité de la palette destination
+        $nbColis = count($colisIds);
         $currentCount = $destinationPalette->getColisCount();
         $maxColis = $destinationPalette->max_colis;
-        if ($maxColis !== null && ($currentCount + count($colisIds)) > $maxColis) {
+        if ($maxColis !== null && ($currentCount + $nbColis) > $maxColis) {
             $remaining = $maxColis - $currentCount;
-            $this->flash(FLASH_ERROR, "Capacité insuffisante sur la palette destination. Il reste {$remaining} places mais {$colisIds} colis sélectionnés.");
+            $this->flash(FLASH_ERROR, "Capacité insuffisante sur la palette destination. Il reste {$remaining} places mais {$nbColis} colis sélectionnés.");
             $_SESSION['show_massive_move_modal'] = true;
             $_SESSION['massive_move_colis_ids'] = $colisIds;
             if ($sourcePaletteId) {
