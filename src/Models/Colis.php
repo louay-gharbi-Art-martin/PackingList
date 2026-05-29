@@ -315,6 +315,16 @@ class Colis
             $pdo = getPDO();
             $pdo->beginTransaction();
 
+            // Resoudre la PL de destination UNE seule fois pour la boucle.
+            $destPalette = Palette::findById($newPaletteId);
+            if (!$destPalette) {
+                $pdo->rollBack();
+                $result['success'] = false;
+                $result['errors'][] = "Palette de destination introuvable.";
+                return $result;
+            }
+            $destPlId = (int)$destPalette->packing_list_id;
+
             $allAffectedIds = [];
 
             foreach ($colisIds as $colisId) {
@@ -339,6 +349,24 @@ class Colis
                 // Éviter les doublons
                 if (in_array($colisId, $allAffectedIds)) {
                     continue;
+                }
+
+                // INVARIANT METIER : refuser TOUT le lot si le colis traite n'est pas
+                // dans la meme PL que la palette de destination. "Tout ou rien".
+                // Les enfants suivent le parent ; il suffit donc de verifier le parent.
+                $colisSourcePaletteId = $colis->palette_id;
+                if ($colisSourcePaletteId === null && $colis->parent_colis_id !== null) {
+                    $p = self::findById($colis->parent_colis_id);
+                    $colisSourcePaletteId = $p?->palette_id;
+                }
+                $colisSourcePalette = $colisSourcePaletteId !== null ? Palette::findById((int)$colisSourcePaletteId) : null;
+                if (!$colisSourcePalette || (int)$colisSourcePalette->packing_list_id !== $destPlId) {
+                    if ($pdo->inTransaction()) { $pdo->rollBack(); }
+                    $result['success'] = false;
+                    $result['errors'][] = "Deplacement inter-Packing-List refuse : le colis ID {$colisId} "
+                        . "n'appartient pas a la meme Packing List que la palette de destination. "
+                        . "Aucun colis n'a ete deplace.";
+                    return $result;
                 }
 
                 // Déplacer le colis parent
