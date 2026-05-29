@@ -1,5 +1,12 @@
 // public/js/app.js
 
+// Lit le jeton CSRF depuis la meta-balise injectee dans les layouts.
+// A envoyer en en-tete X-CSRF-Token pour toute requete POST AJAX.
+window.csrfToken = function () {
+    const m = document.querySelector('meta[name="csrf-token"]');
+    return m ? m.getAttribute('content') : '';
+};
+
 // Déclarer les configurations communes dans la portée globale ou les attacher à `window`
 // pour qu'elles soient accessibles par d'autres scripts.
 window.dataTableConfigs = {

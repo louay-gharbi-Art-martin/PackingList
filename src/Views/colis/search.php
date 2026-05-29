@@ -82,6 +82,7 @@ use App\Lib\Auth;
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#commentModal_<?= $c->id ?>" title="Commentaire"><i class="fas fa-edit"></i></button>
                         <?php if(Auth::can('colis_delete')): ?>
                         <form method="post" action="<?= $baseUrl ?>/colis/delete/<?= $c->id ?>" class="d-inline">
+                            <?= \App\Lib\Csrf::field() ?>
                             <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Supprimer ce colis ?')"><i class="fas fa-trash"></i></button>
                         </form>
                         <?php endif; ?>
@@ -110,6 +111,7 @@ use App\Lib\Auth;
           <div class="modal-dialog">
             <div class="modal-content">
               <form action="<?= htmlspecialchars($baseUrl) ?>/colis/update-comment/<?= $c->id ?>" method="post">
+                <?= \App\Lib\Csrf::field() ?>
                 <input type="hidden" name="redirect_url" value="/colis/search?<?= http_build_query($filters) ?>">
                 <div class="modal-header">
                   <h5 class="modal-title" id="commentModalLabel_<?= $c->id ?>">Commentaire pour colis <?= htmlspecialchars($c->package_number) ?></h5>

@@ -9,6 +9,7 @@
 
 <?php if (isset($role) && $role instanceof App\Models\Role): ?>
     <form action="<?= htmlspecialchars($baseUrl) ?>/roles/update/<?= $role->id ?>" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
         <div class="form-group mb-3">
             <label for="name" class="form-label">Nom du Rôle :</label>
             <input type="text" class="form-control <?= isset($errors['name']) ? 'is-invalid' : '' ?>" id="name" name="name" required value="<?= htmlspecialchars($request->post('name', $role->name)) ?>">

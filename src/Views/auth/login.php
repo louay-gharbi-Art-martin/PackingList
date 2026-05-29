@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="<?= htmlspecialchars(\App\Lib\Csrf::token(), ENT_QUOTES) ?>">
     <title><?= isset($pageTitle) ? htmlspecialchars($pageTitle) : 'Connexion' ?></title>
     <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl ?? BASE_URL) ?>/css/style.css">
     <style>
@@ -52,6 +53,7 @@
         <!-- Fin Affichage des messages flash -->
 
         <form action="<?= htmlspecialchars($baseUrl ?? BASE_URL) ?>/login" method="post">
+            <?= \App\Lib\Csrf::field() ?>
             <div class="form-group">
                 <label for="username">Nom d'utilisateur :</label>
                 <input type="text" id="username" name="username" required value="<?= htmlspecialchars($request->post('username', '')) /* Conserver la valeur en cas d'erreur */ ?>">

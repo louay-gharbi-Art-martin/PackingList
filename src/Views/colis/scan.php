@@ -234,6 +234,7 @@ if ($showGroupageAlert) {
         <div class="card-header"><h5 class="mb-0"><i class="fas fa-pallet me-2"></i>1. Activer une Palette pour le Scan</h5></div>
         <div class="card-body">
             <form action="<?= htmlspecialchars($baseUrl) ?>/colis/process-palette-scan" method="post" id="paletteActivationForm">
+                <?= \App\Lib\Csrf::field() ?>
                 <div class="input-group mb-3">
                     <input type="text" class="form-control form-control-lg" 
                            id="paletteCodeInput" name="palette_code_input" 
@@ -315,6 +316,7 @@ if ($showGroupageAlert) {
             </div>
             <div class="card-body">
                 <form id="colisScanForm" method="post">
+            <?= \App\Lib\Csrf::field() ?>
                     <div class="form-group">
                         <label for="colisQrPayload" class="form-label visually-hidden">Payload QR Code Colis :</label>
                         <input type="text" class="form-control form-control-lg" 
@@ -544,7 +546,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': window.csrfToken ? window.csrfToken() : ''
                 },
                 body: new URLSearchParams({
                     'colis_qr_payload': payload
@@ -641,7 +644,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': window.csrfToken ? window.csrfToken() : ''
                 },
                 body: new URLSearchParams({
                     'palette_code_input': code

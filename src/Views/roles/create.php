@@ -8,6 +8,7 @@
 <?php endif; ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/roles/store" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <div class="form-group mb-3">
         <label for="name" class="form-label">Nom du Rôle :</label>
         <input type="text" class="form-control <?= isset($errors['name']) ? 'is-invalid' : '' ?>" id="name" name="name" required value="<?= htmlspecialchars($role_data['name'] ?? $request->post('name', '')) ?>">

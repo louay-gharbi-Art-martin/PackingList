@@ -113,15 +113,18 @@ use App\Models\Site as SiteModel; // Pour le type hinting
                             <?php endif; ?>
                             <?php if ($pl->status === 'open' && Auth::can('packinglist_close')): ?>
                                 <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/close/<?= $pl->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir fermer cette Packing List ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                     <button type="submit" class="btn btn-sm btn-warning ms-1" title="Fermer la PL"><i class="fas fa-lock"></i></button>
                                 </form>
                             <?php elseif($pl->status === 'closed' && Auth::can('packinglist_reopen')): ?>
                                 <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/reopen/<?= $pl->id ?>" method="post" style="display:inline;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir réouvrir cette Packing List ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                     <button type="submit" class="btn btn-sm btn-success" title="Réouvrir la PL"><i class="fas fa-undo"></i></button>
                                 </form>
                             <?php endif; ?>
                              <?php if (Auth::can('packinglist_delete') && $pl->status === 'open'): ?>
                                 <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/delete/<?= $pl->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette Packing List ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                     <button type="submit" class="btn btn-sm btn-danger ms-1" title="Supprimer la PL"><i class="fas fa-trash-alt"></i></button>
                                 </form>
                             <?php endif; ?>

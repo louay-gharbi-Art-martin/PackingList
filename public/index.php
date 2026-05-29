@@ -23,6 +23,7 @@ require_once CONFIG_PATH . '/database.php';
 // error_log("DEBUG 5: database.php loaded");
 
 use App\Controllers\DashboardController;
+use App\Lib\Csrf;
 use App\Lib\Request;
 use App\Lib\Response;
 use App\Lib\Router;
@@ -169,7 +170,34 @@ $router->get('/hello-closure/{name}', function(Request $request, string $name) {
 });
 // error_log("DEBUG 9: Routes defined");
 
-// 6. Dispatcher la requête et envoyer la réponse
+// 6. Vérification CSRF centrale pour toute requête POST.
+// Doit s'exécuter AVANT le dispatch — les formulaires (Tâche 1.3) et les fetch AJAX (Tâche 1.4)
+// envoient le jeton soit dans le champ _csrf_token, soit dans l'en-tête X-CSRF-Token.
+if ($request->getMethod() === 'POST') {
+    if (!Csrf::validate($request)) {
+        $accept = (string) $request->server('HTTP_ACCEPT', '');
+        $xrw    = (string) $request->server('HTTP_X_REQUESTED_WITH', '');
+        $ctype  = (string) $request->server('CONTENT_TYPE', '');
+        $isAjax = str_contains($accept, 'application/json')
+               || strcasecmp($xrw, 'XMLHttpRequest') === 0
+               || str_contains($ctype, 'application/json');
+
+        if ($isAjax) {
+            $resp = Response::json([
+                'error' => 'Jeton de sécurité invalide ou expiré. Rechargez la page.',
+            ], 419);
+        } else {
+            if (session_status() === PHP_SESSION_NONE) { session_start(); }
+            $_SESSION[FLASH_ERROR] = "Votre session a expiré ou le jeton de sécurité est invalide. Veuillez réessayer.";
+            $back = (string) $request->server('HTTP_REFERER', BASE_URL . '/');
+            $resp = Response::redirect($back, 303);
+        }
+        $resp->send();
+        exit;
+    }
+}
+
+// 7. Dispatcher la requête et envoyer la réponse
 try {
     // error_log("DEBUG 10: Entering try block for dispatch");
     $response = $router->dispatch($request);

@@ -8,6 +8,7 @@
 <?php endif; ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/permissions/store" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <div class="form-group mb-3">
         <label for="name" class="form-label">Nom de la Permission (Code) :</label>
         <input type="text" class="form-control <?= isset($errors['name']) ? 'is-invalid' : '' ?>" id="name" name="name" required value="<?= htmlspecialchars($permission_data['name'] ?? $request->post('name', '')) ?>" placeholder="ex: user_create, packinglist_scan">

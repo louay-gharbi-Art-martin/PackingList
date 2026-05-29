@@ -30,6 +30,7 @@ if (!isset($user) || !$user instanceof UserModel) {
 <?php endif; ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/users/update/<?= $user->id ?>" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <div class="row">
         <div class="col-md-6 mb-3">
             <label for="username" class="form-label">Nom d'utilisateur : <span class="text-danger">*</span></label>

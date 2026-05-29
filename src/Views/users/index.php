@@ -106,6 +106,7 @@ use App\Models\User as UserModel; // Pour le type hinting
                             <?php endif; ?>
                             <?php if (Auth::can('user_manage') && Auth::id() !== $user->id): // Ou user_delete ?>
                             <form action="<?= htmlspecialchars($baseUrl) ?>/users/delete/<?= $user->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cet utilisateur ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                 <button type="submit" class="btn btn-sm btn-danger ms-1" title="Supprimer"><i class="fas fa-trash-alt"></i></button>
                             </form>
                             <?php endif; ?>

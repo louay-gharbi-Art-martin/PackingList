@@ -4,6 +4,7 @@
 ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/settings/update" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <?php if (empty($settings)): ?>
         <div class="alert alert-warning">Aucun paramètre à configurer pour le moment.</div>
     <?php else: ?>

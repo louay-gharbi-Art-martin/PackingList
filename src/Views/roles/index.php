@@ -34,6 +34,7 @@
                             ?>
                             <?php if (!in_array($role->name, $protectedRoles)): ?>
                                 <form action="<?= htmlspecialchars($baseUrl) ?>/roles/delete/<?= $role->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce rôle ? Cela retirera aussi toutes ses permissions assignées.');">
+            <?= \App\Lib\Csrf::field() ?>
                                     <button type="submit" class="btn btn-sm btn-danger">
                                         <i class="fas fa-trash-alt"></i> Supprimer
                                     </button>

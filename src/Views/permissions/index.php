@@ -29,6 +29,7 @@
                                 <i class="fas fa-edit"></i> Modifier
                             </a>
                             <form action="<?= htmlspecialchars($baseUrl) ?>/permissions/delete/<?= $permission->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette permission ? Elle sera retirée de tous les rôles.');">
+            <?= \App\Lib\Csrf::field() ?>
                                 <button type="submit" class="btn btn-sm btn-danger">
                                     <i class="fas fa-trash-alt"></i> Supprimer
                                 </button>

@@ -18,6 +18,7 @@ use App\Lib\Auth;
     </div>
     <div class="card-body">
         <form action="<?= htmlspecialchars($baseUrl) ?>/sites/store" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label for="site_code" class="form-label">Code Site : <span class="text-danger">*</span></label>

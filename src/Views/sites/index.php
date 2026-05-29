@@ -61,12 +61,14 @@ use App\Models\Site as SiteModel; // Pour le type hinting
                             <?php if (Auth::can('site_manage')): // Ou 'site_toggle_activity' ?>
                                 <?php if ($site->is_active): ?>
                                     <form action="<?= htmlspecialchars($baseUrl) ?>/sites/deactivate/<?= $site->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir désactiver ce site ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                         <button type="submit" class="btn btn-sm btn-warning ms-1" title="Désactiver le site">
                                             <i class="fas fa-toggle-off"></i> Désactiver
                                         </button>
                                     </form>
                                 <?php else: ?>
                                     <form action="<?= htmlspecialchars($baseUrl) ?>/sites/reactivate/<?= $site->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir réactiver ce site ?');">
+            <?= \App\Lib\Csrf::field() ?>
                                         <button type="submit" class="btn btn-sm btn-success ms-1" title="Réactiver le site">
                                             <i class="fas fa-toggle-on"></i> Réactiver
                                         </button>
@@ -77,6 +79,7 @@ use App\Models\Site as SiteModel; // Pour le type hinting
                             <?php /* Bouton de suppression physique (à utiliser avec EXTRÊME prudence, peut-être caché par défaut)
                             <?php if (Auth::can('site_force_delete')): // Une permission très spécifique ?>
                                 <form action="<?= htmlspecialchars($baseUrl) ?>/sites/force-delete/<?= $site->id ?>" method="post" style="display:inline;" onsubmit="return confirm('ATTENTION : Suppression PHYSIQUE ! Êtes-vous absolument sûr ? Toutes les données liées (PL, utilisateurs) qui ont ON DELETE SET NULL deviendront orphelines de site.');">
+            <?= \App\Lib\Csrf::field() ?>
                                     <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Suppression Physique"><i class="fas fa-skull-crossbones"></i></button>
                                 </form>
                             <?php endif; ?>
