@@ -3,24 +3,30 @@
 
 // A METTRE TOUT EN HAUT DU FICHIER (avant TOUTE sortie)
 
-// DÉMARRER LA SESSION AVANT TOUTE SORTIE HTML
+// 1. Charger l'autoloader de Composer
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+// 2. Charger la configuration (aucune sortie HTML ne doit être émise ici).
+require_once dirname(__DIR__) . '/config/config.php';
+
+// 3. Configurer puis démarrer la session AVANT toute sortie HTML.
+// Les paramètres de cookie (HttpOnly, Secure, SameSite) doivent être appliqués
+// avant session_start, sinon les flags ne seront pas portés par le Set-Cookie.
 if (session_status() === PHP_SESSION_NONE) {
+    session_name(SESSION_NAME);
+    session_set_cookie_params([
+        'lifetime' => SESSION_LIFETIME,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => SESSION_SECURE,
+        'httponly' => SESSION_HTTP_ONLY,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-// Les messages de débogage via echo doivent être supprimés ou mis en commentaire
-// pour le fonctionnement normal. Utilisez error_log() pour un débogage non intrusif.
-// error_log("DEBUG 1: index.php start, session started");
-
-// 1. Charger l'autoloader de Composer
-require_once dirname(__DIR__) . '/vendor/autoload.php';
-// error_log("DEBUG 3: Autoloader loaded");
-
-// 2. Charger les fichiers de configuration
-require_once dirname(__DIR__) . '/config/config.php';
-// error_log("DEBUG 4: config.php loaded");
+// 4. Charger la configuration BDD.
 require_once CONFIG_PATH . '/database.php';
-// error_log("DEBUG 5: database.php loaded");
 
 use App\Controllers\DashboardController;
 use App\Lib\Csrf;
