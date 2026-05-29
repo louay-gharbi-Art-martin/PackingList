@@ -14,6 +14,7 @@ use App\Models\Site as SiteModel; // Pour le type hinting
 <?php endif; ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/store" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <div class="row">
         <div class="col-md-6 mb-3">
             <label for="ship_date" class="form-label">Date d'expédition : <span class="text-danger">*</span></label>

@@ -22,6 +22,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use App\Models\Colis;
+use App\Lib\ExportSanitizer;
 
 class PackingListController extends BaseController
 {
@@ -201,15 +202,16 @@ class PackingListController extends BaseController
 
     public function show(Request $request, int $id): Response
         {
-            $this->authorize('packinglist_read_all'); 
+            $this->authorize('packinglist_read_all');
             $packingList = PackingList::findById($id);
-            
+
             if (!$packingList) {
                 $this->flash(FLASH_ERROR, "Packing List non trouvée.");
                 return $this->redirect('/packing-lists');
             }
-            
-            $packingList->loadSite(); 
+            if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
+
+            $packingList->loadSite();
             $palettes = Palette::findByPackingListId($id);
 
             // Quantité totale scannée
@@ -248,6 +250,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Seules les Packing Lists ouvertes peuvent être modifiées.");
@@ -276,6 +279,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Seules les Packing Lists ouvertes peuvent être modifiées.");
@@ -329,6 +333,12 @@ class PackingListController extends BaseController
         // Vérifier la permission 'packinglist_close' si implémentée
         // if (!Auth::user()->hasPermission('packinglist_close')) { ... }
         $this->authorize('packinglist_close');
+        $pl = PackingList::findById($id);
+        if (!$pl) {
+            $this->flash(FLASH_ERROR, "Packing List non trouvée.");
+            return $this->redirect('/packing-lists');
+        }
+        if ($r = $this->denyIfNotAccessible($pl, '/packing-lists')) return $r;
         $userId = Auth::id();
         if (PackingList::close($id, $userId)) {
             $this->flash(FLASH_SUCCESS, 'Packing List fermée avec succès.');
@@ -347,14 +357,15 @@ class PackingListController extends BaseController
     public function deletePl(Request $request, int $id): Response
     {
         $this->authorize('packinglist_delete');
-       
-        
+
+
         $packingList = PackingList::findById($id); // Récupérer pour le message flash
 
         if (!$packingList) {
              $this->flash(FLASH_ERROR, 'Packing List non trouvée.');
              return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if (PackingList::delete($id)) {
             $this->flash(FLASH_SUCCESS, 'Packing List "' . htmlspecialchars($packingList->reference) . '" supprimée avec succès.');
@@ -393,6 +404,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List parente non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Les palettes ne peuvent être ajoutées qu'à des Packing Lists ouvertes.");
@@ -451,6 +463,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($pl, '/packing-lists')) return $r;
 
         if (PackingList::reopen($id)) {
             $this->flash(FLASH_SUCCESS, 'Packing List "' . htmlspecialchars($pl->reference) . '" réouverte avec succès.');
@@ -476,6 +489,7 @@ class PackingListController extends BaseController
             $response->send();
             exit;
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
 
         $colisList = Colis::findAllByPackingListId($packingListId, 'p.code ASC, c.package_number ASC');
 
@@ -610,28 +624,29 @@ class PackingListController extends BaseController
 
             if ($colis->type === 'parent') {
                 // Parent sans enfant : afficher commentaire sur cellules fusionnées
-                $sheet->setCellValue('A'.$currentRow, $paletteCode ?: 'N/A');
-                $sheet->setCellValue('B'.$currentRow, $colis->package_number);
+                $sheet->setCellValue('A'.$currentRow, ExportSanitizer::cell($paletteCode ?: 'N/A'));
+                $sheet->setCellValue('B'.$currentRow, ExportSanitizer::cell($colis->package_number));
                 $sheet->mergeCells("E{$currentRow}:P{$currentRow}");
-                $sheet->setCellValue('E'.$currentRow, $colis->comment ?? '');
+                $sheet->setCellValue('E'.$currentRow, ExportSanitizer::cell($colis->comment ?? ''));
             } else {
                 $row = [
-                    $paletteCode ?: 'N/A',
-                    $colis->parent_package_number ?: $colis->package_number,
-                    $colis->of_number ?? '',
+                    ExportSanitizer::cell($paletteCode ?: 'N/A'),
+                    ExportSanitizer::cell($colis->parent_package_number ?: $colis->package_number),
+                    ExportSanitizer::cell($colis->of_number ?? ''),
+                    // Quantite : valeur numerique calculee, pas de sanitization.
                     $colis->quantity ?? '',
-                    $colis->unit ?? '',
-                    $colis->order_number ?? '',
-                    $colis->line_number ?? '',
-                    $colis->internal_reference ?? '',
+                    ExportSanitizer::cell($colis->unit ?? ''),
+                    ExportSanitizer::cell($colis->order_number ?? ''),
+                    ExportSanitizer::cell($colis->line_number ?? ''),
+                    ExportSanitizer::cell($colis->internal_reference ?? ''),
                     '',
-                    $colis->client_name ?? '',
-                    $colis->postal_code ?? '',
-                    $colis->article_reference ?? '',
-                    $colis->label ?? '',
-                    $colis->sku ?? '',
+                    ExportSanitizer::cell($colis->client_name ?? ''),
+                    ExportSanitizer::cell($colis->postal_code ?? ''),
+                    ExportSanitizer::cell($colis->article_reference ?? ''),
+                    ExportSanitizer::cell($colis->label ?? ''),
+                    ExportSanitizer::cell($colis->sku ?? ''),
                     '',
-                    $colis->comment ?? ''
+                    ExportSanitizer::cell($colis->comment ?? '')
                 ];
                 $sheet->fromArray($row, NULL, 'A'.$currentRow);
             }
@@ -692,6 +707,7 @@ class PackingListController extends BaseController
             $response->send();
             exit;
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
 
         $colisList = Colis::findAllByPackingListId($packingListId, 'p.code ASC, c.package_number ASC');
 
@@ -771,6 +787,13 @@ public function exportSynthesisToXlsx(Request $request, int $id): void
 {
     $this->authorize('packinglist_export_colis_xlsx');
     $packingList = PackingList::findById($id);
+    if (!$packingList) {
+        $this->flash(FLASH_ERROR, "Packing List non trouvée pour l'export synthèse.");
+        $r = $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
+        $r->send();
+        exit;
+    }
+    if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
     $data = Colis::getAggregationSummaryByPackingList($id);
 
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -799,11 +822,12 @@ public function exportSynthesisToXlsx(Request $request, int $id): void
                   ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
                   ->getStartColor()->setARGB('D9EAF7');
         } else {
-            $sheet->setCellValue('A' . $currentRow, $row['client']);
-            $sheet->setCellValue('B' . $currentRow, $row['cp_livraison']);
-            $sheet->setCellValue('C' . $currentRow, $row['num_commande']);
-            $sheet->setCellValue('D' . $currentRow, $row['ligne']);
-            $sheet->setCellValue('E' . $currentRow, $row['code_article']);
+            // Champs d'origine non maitrisee : sanitization pour neutraliser les formules.
+            $sheet->setCellValueExplicit('A' . $currentRow, ExportSanitizer::cell($row['client']),       \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B' . $currentRow, ExportSanitizer::cell($row['cp_livraison']), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C' . $currentRow, ExportSanitizer::cell($row['num_commande']), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('D' . $currentRow, ExportSanitizer::cell($row['ligne']),        \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E' . $currentRow, ExportSanitizer::cell($row['code_article']), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $currentRow, (float)$row['quantite_totale']);
         }
         $currentRow++;

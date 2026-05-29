@@ -18,6 +18,7 @@ use App\Models\PackingList as PLModel;
         <hr>
 
         <form action="<?= htmlspecialchars($baseUrl) ?>/theoretical-exports/process-import" method="post" enctype="multipart/form-data" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
             
             <div class="row mb-3">
                 <div class="col-md-8">

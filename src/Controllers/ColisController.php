@@ -108,6 +108,7 @@ class ColisController extends BaseController
             $this->flash(FLASH_ERROR, "Palette \"".htmlspecialchars($paletteCode)."\" non trouvée.");
             return $this->redirect('/colis/scan');
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/colis/scan')) return $r;
 
         $packingList = PackingList::findById($palette->packing_list_id);
         if (!$packingList || $packingList->status === 'closed') {
@@ -173,29 +174,8 @@ class ColisController extends BaseController
             return $this->redirect('/colis/scan');
         }
 
-        // 1. Parser le payload selon le format détecté
-        $parsedPayload = [];
-        if (strpos($colisPayloadString, '|') !== false) {
-            // Ancien format cle|valeur;cle|valeur
-            $pairs = explode(';', $colisPayloadString);
-            foreach ($pairs as $pair) {
-                $keyValue = explode('|', $pair, 2);
-                if (count($keyValue) === 2 && trim($keyValue[0]) !== '') {
-                    $parsedPayload[trim($keyValue[0])] = trim($keyValue[1]);
-                }
-            }
-        } else {
-            // Nouveau format : valeurs seules séparées par ';' dans un ordre fixe
-            $expectedKeys = [
-                'package_number', 'qty', 'of_number', 'ref_interne', 'client_name',
-                'ref_article', 'label', 'sku', 'order_number', 'unit',
-                'code_postal', 'ligne'
-            ];
-            $values = array_map('trim', explode(';', $colisPayloadString));
-            if (count($values) === count($expectedKeys)) {
-                $parsedPayload = array_combine($expectedKeys, $values);
-            }
-        }
+        // Parsing centralise (gere ancien format "cle|valeur" et nouveau positionnel).
+        $parsedPayload = Colis::parseQrPayload($colisPayloadString);
 
         if (empty($parsedPayload)) {
             $this->flash(FLASH_ERROR, "Format du payload QR colis invalide ou vide après parsing.");
@@ -354,6 +334,7 @@ class ColisController extends BaseController
             $this->flash(FLASH_ERROR, "Colis non trouvé.");
             return $this->redirect($request->post('redirect_url', '/colis/scan'));
         }
+        if ($r = $this->denyIfNotAccessible($colis, '/colis/scan')) return $r;
 
         $parent = null;
         $paletteId = $colis->palette_id;
@@ -495,6 +476,7 @@ class ColisController extends BaseController
             $this->flash(FLASH_ERROR, "Colis à déplacer non trouvé.");
             return $this->redirect($request->post('source_palette_redirect_url', '/colis/scan'));
         }
+        if ($r = $this->denyIfNotAccessible($colis, '/colis/scan')) return $r;
 
         $sourcePaletteId = $colis->palette_id;
         $sourcePalette = Palette::findById($sourcePaletteId);
@@ -518,6 +500,8 @@ class ColisController extends BaseController
             $_SESSION['move_colis_error_destination_code'] = $destinationPaletteCode;
             return $this->redirect('/palettes/show/' . $sourcePaletteId);
         }
+        // Cloisonnement par site : destination doit aussi être accessible.
+        if ($r = $this->denyIfNotAccessible($destinationPalette, '/palettes/show/' . $sourcePaletteId)) return $r;
 
         // Validations supplémentaires
         if ($destinationPalette->id === $sourcePaletteId) {
@@ -580,27 +564,8 @@ class ColisController extends BaseController
             return Response::json(['error' => 'Payload du QR code vide.'], 400);
         }
 
-        // Parser le payload
-        $parsedPayload = [];
-        if (strpos($colisPayloadString, '|') !== false) {
-            $pairs = explode(';', $colisPayloadString);
-            foreach ($pairs as $pair) {
-                $keyValue = explode('|', $pair, 2);
-                if (count($keyValue) === 2 && trim($keyValue[0]) !== '') {
-                    $parsedPayload[trim($keyValue[0])] = trim($keyValue[1]);
-                }
-            }
-        } else {
-            $expectedKeys = [
-                'package_number', 'qty', 'of_number', 'ref_interne', 'client_name',
-                'ref_article', 'label', 'sku', 'order_number', 'unit',
-                'code_postal', 'ligne'
-            ];
-            $values = array_map('trim', explode(';', $colisPayloadString));
-            if (count($values) === count($expectedKeys)) {
-                $parsedPayload = array_combine($expectedKeys, $values);
-            }
-        }
+        // Parsing centralise (cf. Colis::parseQrPayload).
+        $parsedPayload = Colis::parseQrPayload($colisPayloadString);
 
         if (empty($parsedPayload)) {
             return Response::json(['error' => 'Format du payload invalide.'], 400);
@@ -613,16 +578,15 @@ class ColisController extends BaseController
 
         $activeParentId = $_SESSION['active_parent_colis_id'] ?? null;
 
-        // Vérification doublon
-        if (!$activeParentId) {
-            $currentParentNumber = null;
-            if ($activeParentId) {
-                $currentParent = Colis::findById((int)$activeParentId);
-                $currentParentNumber = $currentParent ? $currentParent->package_number : null;
-            }
-            if ($packageNumber !== $currentParentNumber && Colis::packageNumberExists($packageNumber)) {
-                return Response::json(['error' => 'Ce colis a déjà été scanné.'], 409);
-            }
+        // Verification doublon : on autorise le re-scan du numero de parent en mode groupage
+        // (signal de fin de groupage), sinon on rejette tout doublon.
+        $currentParentNumber = null;
+        if ($activeParentId) {
+            $currentParent = Colis::findById((int)$activeParentId);
+            $currentParentNumber = $currentParent ? $currentParent->package_number : null;
+        }
+        if ($packageNumber !== $currentParentNumber && Colis::packageNumberExists($packageNumber)) {
+            return Response::json(['error' => 'Ce colis a déjà été scanné.'], 409);
         }
 
         // Capacité
@@ -747,6 +711,10 @@ class ColisController extends BaseController
         if (!$palette) {
             return Response::json(['error' => 'Palette non trouvée.'], 404);
         }
+        $currentUser = Auth::user();
+        if ($currentUser && !$palette->isAccessibleBy($currentUser)) {
+            return Response::json(['error' => 'Palette hors de votre périmètre.'], 403);
+        }
 
         $packingList = PackingList::findById($palette->packing_list_id);
         if (!$packingList || $packingList->status === 'closed') {
@@ -825,6 +793,17 @@ class ColisController extends BaseController
             return $this->redirect($redirectUrl);
         }
 
+        // Cloisonnement par site : tous les colis sélectionnés doivent appartenir
+        // au périmètre de l'utilisateur. Refuser tout l'ensemble si l'un sort.
+        $currentUser = Auth::user();
+        foreach ($colisIds as $cid) {
+            $c = Colis::findById($cid);
+            if (!$c || ($currentUser && !$c->isAccessibleBy($currentUser))) {
+                $this->flash(FLASH_ERROR, "Un ou plusieurs colis sélectionnés ne vous sont pas accessibles.");
+                return $this->redirect($sourcePaletteId ? '/palettes/show/' . $sourcePaletteId : $redirectUrl);
+            }
+        }
+
         $destinationPalette = Palette::findByCode($destinationPaletteCode);
         if (!$destinationPalette) {
             $this->flash(FLASH_ERROR, "Palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" non trouvée.");
@@ -835,6 +814,7 @@ class ColisController extends BaseController
             }
             return $this->redirect($redirectUrl);
         }
+        if ($r = $this->denyIfNotAccessible($destinationPalette, $sourcePaletteId ? '/palettes/show/' . $sourcePaletteId : $redirectUrl)) return $r;
 
         if ($destinationPalette->status !== 'open') {
             $this->flash(FLASH_ERROR, "La palette de destination \"" . htmlspecialchars($destinationPaletteCode) . "\" n'est pas ouverte.");
@@ -890,6 +870,13 @@ class ColisController extends BaseController
     public function updateComment(Request $request, int $colisId): Response
     {
         $this->authorize('colis_update_comment');
+
+        $colis = Colis::findById($colisId);
+        if (!$colis) {
+            $this->flash(FLASH_ERROR, "Colis non trouvé.");
+            return $this->redirect($request->post('redirect_url', '/colis/scan'));
+        }
+        if ($r = $this->denyIfNotAccessible($colis, '/colis/scan')) return $r;
 
         $comment = trim($request->post('comment', ''));
         if (Colis::updateComment($colisId, $comment)) {

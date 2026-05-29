@@ -85,6 +85,7 @@ if (!empty($synthesisData)) {
 
                 <?php if ($packingList->status === 'open' && Auth::can('packinglist_close')): ?>
                     <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/close/<?= $packingList->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir fermer cette Packing List ? Les palettes ouvertes et non vides seront fermées, et les palettes générées et vides seront supprimées.');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-warning" title="Fermer la Packing List">
                             <i class="fas fa-lock"></i> Fermer PL
                         </button>
@@ -93,6 +94,7 @@ if (!empty($synthesisData)) {
 
                 <?php if ($packingList->status === 'closed' && Auth::can('packinglist_reopen')): ?>
                     <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/reopen/<?= $packingList->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir réouvrir cette Packing List ?');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-success" title="Réouvrir la Packing List">
                             <i class="fas fa-undo"></i> Réouvrir PL
                         </button>
@@ -101,6 +103,7 @@ if (!empty($synthesisData)) {
                 
                 <?php if ($packingList->status === 'open' && Auth::can('packinglist_delete')): ?>
                     <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/delete/<?= $packingList->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette Packing List ? Cette action est irréversible.');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-danger" title="Supprimer la Packing List">
                             <i class="fas fa-trash-alt"></i> Supprimer PL
                         </button>
@@ -177,6 +180,7 @@ if (!empty($synthesisData)) {
                     <div>
                         <?php if ($packingList->status === 'open' && Auth::can('palette_create')): ?>
                             <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/<?= $packingList->id ?>/palettes/store" method="post" style="display:inline-block;" class="me-1">
+            <?= \App\Lib\Csrf::field() ?>
                                 <button type="submit" class="btn btn-sm btn-success" title="Nouvelle palette unique"><i class="fas fa-plus"></i> Palette Unique</button>
                             </form>
                             <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#generateMultiplePalettesModal" title="Générer plusieurs palettes"><i class="fas fa-cubes"></i> Multi-Palettes</button>
@@ -307,6 +311,7 @@ if (!empty($synthesisData)) {
   <div class="modal-dialog modal-sm">
     <div class="modal-content">
       <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/<?= $packingList->id ?>/palettes/generate-multiple" method="post">
+            <?= \App\Lib\Csrf::field() ?>
         <div class="modal-header">
           <h5 class="modal-title">Générer Plusieurs Palettes</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -330,6 +335,7 @@ if (!empty($synthesisData)) {
   <div class="modal-dialog modal-lg">
     <div class="modal-content">
       <form id="printQrForm" action="<?= htmlspecialchars($baseUrl) ?>/palettes/print-qrcodes" method="post" target="_blank">
+            <?= \App\Lib\Csrf::field() ?>
         <div class="modal-header">
           <h5 class="modal-title">Impression Étiquettes Palettes</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

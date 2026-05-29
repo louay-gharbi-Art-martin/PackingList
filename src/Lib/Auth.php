@@ -34,9 +34,19 @@ class Auth
             // $_SESSION['username'] = $user->username;
             // Si vous stockez l'objet user en session, assurez-vous qu'il est sérialisable
             // et qu'il est rafraîchi si les données en BDD changent.
-            // $_SESSION['user_object'] = $user; 
+            // $_SESSION['user_object'] = $user;
 
             session_regenerate_id(true);
+
+            // Rehash transparent si le coût/algorithme par défaut a évolué.
+            // Echec silencieux (log) : ne doit pas bloquer la connexion.
+            if (password_needs_rehash($user->password_hash, PASSWORD_DEFAULT)) {
+                $newHash = password_hash($password, PASSWORD_DEFAULT);
+                if ($newHash !== false) {
+                    User::updatePasswordHash($user->id, $newHash);
+                }
+            }
+
             return true;
         }
         return false;

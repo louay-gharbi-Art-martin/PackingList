@@ -3,38 +3,48 @@
 
 // A METTRE TOUT EN HAUT DU FICHIER (avant TOUTE sortie)
 
-// DÉMARRER LA SESSION AVANT TOUTE SORTIE HTML
+// 1. Charger l'autoloader de Composer
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+// 2. Charger la configuration (aucune sortie HTML ne doit être émise ici).
+require_once dirname(__DIR__) . '/config/config.php';
+
+// 3. Configurer puis démarrer la session AVANT toute sortie HTML.
+// Les paramètres de cookie (HttpOnly, Secure, SameSite) doivent être appliqués
+// avant session_start, sinon les flags ne seront pas portés par le Set-Cookie.
 if (session_status() === PHP_SESSION_NONE) {
+    session_name(SESSION_NAME);
+    session_set_cookie_params([
+        'lifetime' => SESSION_LIFETIME,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => SESSION_SECURE,
+        'httponly' => SESSION_HTTP_ONLY,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-// Les messages de débogage via echo doivent être supprimés ou mis en commentaire
-// pour le fonctionnement normal. Utilisez error_log() pour un débogage non intrusif.
-// error_log("DEBUG 1: index.php start, session started");
-
-// 1. Charger l'autoloader de Composer
-require_once dirname(__DIR__) . '/vendor/autoload.php';
-// error_log("DEBUG 3: Autoloader loaded");
-
-// 2. Charger les fichiers de configuration
-require_once dirname(__DIR__) . '/config/config.php';
-// error_log("DEBUG 4: config.php loaded");
+// 4. Charger la configuration BDD.
 require_once CONFIG_PATH . '/database.php';
-// error_log("DEBUG 5: database.php loaded");
 
 use App\Controllers\DashboardController;
+use App\Lib\Csrf;
 use App\Lib\Request;
 use App\Lib\Response;
 use App\Lib\Router;
 use App\Controllers\HomeController;
 use App\Controllers\AuthController;
-use App\Controllers\UserController; 
+use App\Controllers\UserController;
 use App\Controllers\RoleController;
+use App\Controllers\PermissionController;
 use App\Controllers\SettingController;
 use App\Controllers\PackingListController;
 use App\Controllers\PaletteController;
+use App\Controllers\ColisController;
 use App\Controllers\TheoreticalExportController;
 use App\Controllers\SearchController;
+use App\Controllers\SiteController;
 
 // error_log("DEBUG 6: Use statements processed");
 
@@ -153,23 +163,35 @@ $router->post('/sites/deactivate/{id}', [SiteController::class, 'deactivateSite'
 $router->post('/sites/reactivate/{id}', [SiteController::class, 'reactivateSite']);
 $router->post('/sites/force-delete/{id}', [SiteController::class, 'forceDeleteSite']);
 
-/*
-$router->get('/test-db', 'HomeController@testDb');
-$router->get('/greet/{name}', 'HomeController@greet');
-$router->get('/redirect-test', [HomeController::class, 'redirectToHome']);
-$router->get('/json-test', [HomeController::class, 'jsonData']);
-*/
 
-$router->get('/hello-closure/{name}', function(Request $request, string $name) {
-    $message = $request->get('message', 'Pas de message');
-    $content = "<h1>Salutations de la Closure, " . htmlspecialchars($name) . "!</h1>";
-    $content .= "<p>Message GET: " . htmlspecialchars($message) . "</p>";
-    $content .= "<p><a href=\"" . BASE_URL . "/\">Retour à l'accueil</a></p>"; // Utiliser BASE_URL ici car $baseUrl n'est pas injecté pour les closures
-    return new Response($content);
-});
-// error_log("DEBUG 9: Routes defined");
+// 6. Vérification CSRF centrale pour toute requête POST.
+// Doit s'exécuter AVANT le dispatch — les formulaires (Tâche 1.3) et les fetch AJAX (Tâche 1.4)
+// envoient le jeton soit dans le champ _csrf_token, soit dans l'en-tête X-CSRF-Token.
+if ($request->getMethod() === 'POST') {
+    if (!Csrf::validate($request)) {
+        $accept = (string) $request->server('HTTP_ACCEPT', '');
+        $xrw    = (string) $request->server('HTTP_X_REQUESTED_WITH', '');
+        $ctype  = (string) $request->server('CONTENT_TYPE', '');
+        $isAjax = str_contains($accept, 'application/json')
+               || strcasecmp($xrw, 'XMLHttpRequest') === 0
+               || str_contains($ctype, 'application/json');
 
-// 6. Dispatcher la requête et envoyer la réponse
+        if ($isAjax) {
+            $resp = Response::json([
+                'error' => 'Jeton de sécurité invalide ou expiré. Rechargez la page.',
+            ], 419);
+        } else {
+            if (session_status() === PHP_SESSION_NONE) { session_start(); }
+            $_SESSION[FLASH_ERROR] = "Votre session a expiré ou le jeton de sécurité est invalide. Veuillez réessayer.";
+            $back = (string) $request->server('HTTP_REFERER', BASE_URL . '/');
+            $resp = Response::redirect($back, 303);
+        }
+        $resp->send();
+        exit;
+    }
+}
+
+// 7. Dispatcher la requête et envoyer la réponse
 try {
     // error_log("DEBUG 10: Entering try block for dispatch");
     $response = $router->dispatch($request);

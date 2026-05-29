@@ -55,7 +55,11 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch(apiUrl, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': window.csrfToken ? window.csrfToken() : ''
+                },
                 body: JSON.stringify({ query: query })
             });
             if (!response.ok) throw new Error(`Erreur réseau (${response.status}) lors de la recherche.`);

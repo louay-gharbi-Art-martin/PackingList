@@ -59,11 +59,13 @@ if (!empty($palette->qr_code_path)) {
             <div>
                 <?php if ($palette->status === 'open' && Auth::can('palette_close')): ?>
                     <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/close/<?= $palette->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir fermer cette palette ? Aucun nouveau scan de colis ne sera plus possible.');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-warning" title="Fermer la palette"><i class="fas fa-lock"></i> Fermer</button>
                     </form>
                 <?php endif; ?>
                 <?php if ($palette->status === 'closed' && isset($packingList) && $packingList->status === 'open' && Auth::can('palette_reopen')): ?>
                     <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/reopen/<?= $palette->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir réouvrir cette palette ?');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-success" title="Réouvrir la palette">
                             <i class="fas fa-undo"></i> Réouvrir
                         </button>
@@ -76,6 +78,7 @@ if (!empty($palette->qr_code_path)) {
                 ?>
                 <?php if ($canDeletePalette): ?>
                      <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/delete/<?= $palette->id ?>" method="post" style="display:inline-block;" class="ms-1" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette palette ?');">
+            <?= \App\Lib\Csrf::field() ?>
                         <button type="submit" class="btn btn-sm btn-danger" title="Supprimer la palette"><i class="fas fa-trash-alt"></i> Supprimer</button>
                     </form>
                 <?php endif; ?>
@@ -137,6 +140,7 @@ if (!empty($palette->qr_code_path)) {
             <h5><i class="fas fa-box-open"></i> Ouvrir la Palette</h5>
             <p class="text-muted small">Cette palette est prête à être utilisée. Avant de scanner des colis, veuillez définir le nombre maximal de colis qu'elle peut contenir. Cette action la passera au statut "Ouverte".</p>
             <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/open/<?= $palette->id ?>" method="post" class="row gx-2 gy-2 align-items-end">
+            <?= \App\Lib\Csrf::field() ?>
                 <div class="col-md-5 col-lg-4">
                     <label for="max_colis_open_form" class="form-label visually-hidden">Nombre max de colis :</label>
                     <input type="number" class="form-control <?= (isset($_SESSION['open_palette_error_max_colis']) && $_SESSION['open_palette_error_max_colis'] == $palette->id) ? 'is-invalid' : '' ?>" 
@@ -161,6 +165,7 @@ if (!empty($palette->qr_code_path)) {
   <div class="modal-dialog modal-sm">
     <div class="modal-content">
       <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/update-max-colis/<?= $palette->id ?>" method="post">
+            <?= \App\Lib\Csrf::field() ?>
         <div class="modal-header"><h5 class="modal-title" id="editMaxColisModalLabel">Modifier Max Colis</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
           <div class="form-group mb-3">
@@ -335,6 +340,7 @@ if (!empty($palette->qr_code_path)) {
                                         <?php endif; ?>
                                         <?php if (Auth::can('colis_delete')): ?>
                                             <form action="<?= htmlspecialchars($baseUrl) ?>/colis/delete/<?= $colis->id ?>" method="post" style="display:inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir dé-scanner ce colis N° <?= htmlspecialchars($colis->package_number) ?> ?');">
+                                                <?= \App\Lib\Csrf::field() ?>
                                                 <input type="hidden" name="palette_id_redirect" value="<?= $palette->id ?>">
                                                 <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-1" title="Dé-scanner ce colis"><i class="fas fa-times fa-xs"></i></button>
                                             </form>
@@ -397,6 +403,7 @@ if (!empty($palette->qr_code_path)) {
           <div class="modal-dialog">
             <div class="modal-content">
               <form action="<?= htmlspecialchars($baseUrl) ?>/colis/update-comment/<?= $parentColis->id ?>" method="post">
+            <?= \App\Lib\Csrf::field() ?>
                 <input type="hidden" name="redirect_url" value="/palettes/show/<?= $palette->id ?>">
                 <div class="modal-header">
                   <h5 class="modal-title" id="commentModalLabel_<?= $parentColis->id ?>">Commentaire pour colis <?= htmlspecialchars($parentColis->package_number) ?></h5>
@@ -419,6 +426,7 @@ if (!empty($palette->qr_code_path)) {
           <div class="modal-dialog">
             <div class="modal-content">
               <form action="<?= htmlspecialchars($baseUrl) ?>/colis/update-comment/<?= $childColis->id ?>" method="post">
+            <?= \App\Lib\Csrf::field() ?>
                 <input type="hidden" name="redirect_url" value="/palettes/show/<?= $palette->id ?>">
                 <div class="modal-header">
                   <h5 class="modal-title" id="commentModalLabel_<?= $childColis->id ?>">Commentaire pour colis <?= htmlspecialchars($childColis->package_number) ?></h5>

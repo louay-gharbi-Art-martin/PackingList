@@ -12,6 +12,7 @@
   <div class="modal-dialog modal-lg">
     <div class="modal-content">
       <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/colis/massive-move" id="massiveMoveForm">
+        <?= \App\Lib\Csrf::field() ?>
         <input type="hidden" name="source_palette_id" value="<?= (int)($sourcePaletteId ?? 0) ?>">
         <input type="hidden" name="redirect_url" value="/palettes/show/<?= (int)($sourcePaletteId ?? 0) ?>">
         <input type="hidden" name="redirect_after" value="source">

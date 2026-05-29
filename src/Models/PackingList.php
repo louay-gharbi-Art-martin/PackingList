@@ -22,9 +22,22 @@ class PackingList
     public string $updated_at;
     public ?Site $site = null;
 
+    /**
+     * Garde d'appartenance par site. Cloisonne l'accès aux non-administrateurs
+     * rattachés à un site. Les administrateurs et les comptes sans site_id ont
+     * un accès global.
+     */
+    public function isAccessibleBy(\App\Models\User $user): bool
+    {
+        if ($user->site_id === null || $user->hasRole('Administrateur')) {
+            return true;
+        }
+        return $this->site_id !== null && (int)$this->site_id === (int)$user->site_id;
+    }
+
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seules les méthodes de recherche sont ajoutées/modifiées à la fin.
-    
+
     public static function create(string $shipDateString, ?int $siteId, ?int $userId = null): PackingList|false
     {
         $pdo = getPDO();
@@ -55,15 +68,32 @@ class PackingList
             }
 
             $shipDateTime = new \DateTime($shipDateString);
-            $finalReference = ReferenceGenerator::generate('packing_list_reference_pattern', $lastId, $siteId, $siteCodePlaceholder, $shipDateTime);
 
+            // Reessai sur violation d'unicite (SQLSTATE 23000) : on regenere une nouvelle reference
+            // en consommant un nouveau compteur, jusqu'a 3 tentatives.
             $sqlUpdate = "UPDATE packing_lists SET reference = :reference WHERE id = :id";
             $stmtUpdate = $pdo->prepare($sqlUpdate);
-            $stmtUpdate->bindParam(':reference', $finalReference, PDO::PARAM_STR);
-            $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
-
-            if (!$stmtUpdate->execute()) {
-                $pdo->rollBack(); return false; 
+            $maxRetries = 3;
+            $attempt = 0;
+            while (true) {
+                $attempt++;
+                $finalReference = ReferenceGenerator::generate('packing_list_reference_pattern', $lastId, $siteId, $siteCodePlaceholder, $shipDateTime);
+                $stmtUpdate->bindParam(':reference', $finalReference, PDO::PARAM_STR);
+                $stmtUpdate->bindParam(':id', $lastId, PDO::PARAM_INT);
+                try {
+                    if (!$stmtUpdate->execute()) {
+                        $pdo->rollBack();
+                        return false;
+                    }
+                    break;
+                } catch (PDOException $e) {
+                    if ($e->getCode() === '23000' && $attempt < $maxRetries) {
+                        error_log("PackingList::create - collision unicite reference (tentative {$attempt}), nouveau tirage.");
+                        continue;
+                    }
+                    $pdo->rollBack();
+                    throw $e;
+                }
             }
 
             $pdo->commit();

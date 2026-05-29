@@ -6,8 +6,10 @@
  * Définit les constantes et paramètres globaux.
  */
 
-// Définir l'environnement d'exécution
-define('APP_ENV', getenv('APP_ENV') ?: 'production');
+// Définir l'environnement d'exécution.
+// Par defaut : 'development' (Laragon local). En prod, definir APP_ENV=production
+// dans l environnement (php-fpm pool, Apache SetEnv, .env, etc.).
+define('APP_ENV', getenv('APP_ENV') ?: 'development');
 
 // Gestion des erreurs selon l'environnement
 if (APP_ENV === 'production') {

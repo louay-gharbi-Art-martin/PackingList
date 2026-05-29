@@ -123,8 +123,8 @@ class UserController extends BaseController
 
         if (empty($password)) {
             $errors['password'] = 'Le mot de passe est requis.';
-        } elseif (strlen($password) < 6) { 
-            $errors['password'] = 'Le mot de passe doit contenir au moins 6 caractères.';
+        } elseif ($pwErr = User::validatePasswordPolicy($password)) {
+            $errors['password'] = $pwErr;
         }
 
         if ($password !== $confirm_password) {
@@ -273,8 +273,8 @@ class UserController extends BaseController
         }
 
         if (!empty($password)) {
-            if (strlen($password) < 6) {
-                $errors['password'] = 'Le mot de passe doit contenir au moins 6 caractères.';
+            if ($pwErr = User::validatePasswordPolicy($password)) {
+                $errors['password'] = $pwErr;
             }
             if ($password !== $confirm_password) {
                 $errors['confirm_password'] = 'Les mots de passe ne correspondent pas.';

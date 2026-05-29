@@ -6,9 +6,16 @@ namespace App\Controllers;
 use App\Lib\Auth;
 use App\Lib\Request;
 use App\Lib\Response;
+use PDO;
+use PDOException;
 
 class AuthController extends BaseController
 {
+    /** Seuil d'échecs avant blocage. */
+    private const LOGIN_ATTEMPTS_THRESHOLD = 5;
+    /** Fenêtre glissante en minutes pour compter les échecs. */
+    private const LOGIN_ATTEMPTS_WINDOW_MIN = 15;
+
     /**
      * Affiche le formulaire de connexion.
      * Si l'utilisateur est déjà connecté, le redirige vers la page d'accueil.
@@ -48,25 +55,77 @@ class AuthController extends BaseController
 
         if (empty($username) || empty($password)) {
             $this->flash(FLASH_ERROR, 'Veuillez saisir votre nom d\'utilisateur et votre mot de passe.');
-            // $request->sessionSet('login_error', 'Veuillez saisir votre nom d\'utilisateur et votre mot de passe.');
+            return $this->redirect('/login');
+        }
+
+        $ip = (string) ($request->server('REMOTE_ADDR', '') ?? '');
+
+        // Throttling : refuser si trop d'échecs récents sur ce couple (username, IP).
+        if ($this->countRecentFailedAttempts($username, $ip) >= self::LOGIN_ATTEMPTS_THRESHOLD) {
+            // Message volontairement neutre : ne pas révéler l'existence du compte.
+            $this->flash(FLASH_ERROR, "Trop de tentatives. Réessayez dans quelques minutes.");
             return $this->redirect('/login');
         }
 
         if (Auth::login($username, $password)) {
-            // Connexion réussie
+            // Connexion réussie : purger les échecs du couple.
+            $this->clearFailedAttempts($username, $ip);
             $this->flash(FLASH_SUCCESS, 'Connexion réussie. Bienvenue ' . htmlspecialchars($username) . '!');
-            
-            // Rediriger vers la page d'accueil ou une page protégée
-            // Vous pourriez avoir une URL de redirection stockée en session
-            // $redirectTo = $request->sessionGet('redirect_after_login', '/');
-            // $request->sessionRemove('redirect_after_login');
-            // return $this->redirect($redirectTo);
-            return $this->redirect('/'); // Pour l'instant, redirection simple
-        } else {
-            // Échec de la connexion
-            $this->flash(FLASH_ERROR, 'Nom d\'utilisateur ou mot de passe incorrect, ou compte inactif.');
-            // $request->sessionSet('login_error', 'Nom d\'utilisateur ou mot de passe incorrect.');
-            return $this->redirect('/login');
+            return $this->redirect('/');
+        }
+
+        // Échec : tracer la tentative et renvoyer un message uniforme.
+        $this->recordFailedAttempt($username, $ip);
+        $this->flash(FLASH_ERROR, 'Nom d\'utilisateur ou mot de passe incorrect, ou compte inactif.');
+        return $this->redirect('/login');
+    }
+
+    /**
+     * Compte les tentatives echouees du couple (username, IP) dans la fenetre glissante.
+     */
+    private function countRecentFailedAttempts(string $username, string $ip): int
+    {
+        try {
+            $pdo = getPDO();
+            $sql = "SELECT COUNT(*) FROM login_attempts
+                    WHERE username = :u AND ip_address = :ip
+                      AND attempted_at >= (NOW() - INTERVAL :win MINUTE)";
+            $stmt = $pdo->prepare($sql);
+            $stmt->bindValue(':u', $username, PDO::PARAM_STR);
+            $stmt->bindValue(':ip', $ip, PDO::PARAM_STR);
+            $stmt->bindValue(':win', self::LOGIN_ATTEMPTS_WINDOW_MIN, PDO::PARAM_INT);
+            $stmt->execute();
+            return (int) $stmt->fetchColumn();
+        } catch (PDOException $e) {
+            // Si la table n'existe pas encore (migration non passee), ne pas bloquer la connexion.
+            error_log("AuthController::countRecentFailedAttempts - " . $e->getMessage());
+            return 0;
+        }
+    }
+
+    private function recordFailedAttempt(string $username, string $ip): void
+    {
+        try {
+            $pdo = getPDO();
+            $stmt = $pdo->prepare("INSERT INTO login_attempts (username, ip_address) VALUES (:u, :ip)");
+            $stmt->bindValue(':u', $username, PDO::PARAM_STR);
+            $stmt->bindValue(':ip', $ip, PDO::PARAM_STR);
+            $stmt->execute();
+        } catch (PDOException $e) {
+            error_log("AuthController::recordFailedAttempt - " . $e->getMessage());
+        }
+    }
+
+    private function clearFailedAttempts(string $username, string $ip): void
+    {
+        try {
+            $pdo = getPDO();
+            $stmt = $pdo->prepare("DELETE FROM login_attempts WHERE username = :u AND ip_address = :ip");
+            $stmt->bindValue(':u', $username, PDO::PARAM_STR);
+            $stmt->bindValue(':ip', $ip, PDO::PARAM_STR);
+            $stmt->execute();
+        } catch (PDOException $e) {
+            error_log("AuthController::clearFailedAttempts - " . $e->getMessage());
         }
     }
 

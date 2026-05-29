@@ -61,10 +61,18 @@ class SearchController extends BaseController
     public function globalSearch(Request $request): Response
     {
         $query = trim($request->get('q', ''));
-        
+
         if (mb_strlen($query) < 2) {
             return $this->json([]);
         }
+
+        // Cloisonnement par site : un utilisateur rattache a un site et non-admin
+        // ne voit que les colis/palettes/PL de son site.
+        $currentUser = Auth::user();
+        $isScoped = $currentUser
+            && $currentUser->site_id !== null
+            && !$currentUser->hasRole('Administrateur');
+        $scopedSiteId = $isScoped ? (int) $currentUser->site_id : null;
 
         $results = [
             'colis' => [],
@@ -72,55 +80,59 @@ class SearchController extends BaseController
             'packing_lists' => []
         ];
 
-        // Recherche dans les colis (package_number, of_number, sku)
         try {
             $pdo = getPDO();
             $likeQuery = '%' . $query . '%';
 
-            // Colis (top 10)
-            $stmt = $pdo->prepare("
-                SELECT c.id, c.package_number, c.of_number, c.sku, c.label, c.client_name,
-                       p.id AS palette_id, p.code AS palette_code, 
-                       pl.id AS pl_id, pl.reference AS pl_reference
-                FROM colis c
-                LEFT JOIN palettes p ON c.palette_id = p.id
-                LEFT JOIN packing_lists pl ON p.packing_list_id = pl.id
-                WHERE c.package_number LIKE :q1 
-                   OR c.of_number LIKE :q2 
-                   OR c.sku LIKE :q3
-                   OR c.order_number LIKE :q4
-                   OR c.client_name LIKE :q5
-                LIMIT 10
-            ");
+            // Colis : on joint la PL pour filtrer par site_id si necessaire.
+            $colisSql = "SELECT c.id, c.package_number, c.of_number, c.sku, c.label, c.client_name,
+                                p.id AS palette_id, p.code AS palette_code,
+                                pl.id AS pl_id, pl.reference AS pl_reference
+                         FROM colis c
+                         LEFT JOIN palettes p ON c.palette_id = p.id
+                         LEFT JOIN packing_lists pl ON p.packing_list_id = pl.id
+                         WHERE (c.package_number LIKE :q1
+                            OR c.of_number LIKE :q2
+                            OR c.sku LIKE :q3
+                            OR c.order_number LIKE :q4
+                            OR c.client_name LIKE :q5)";
+            if ($isScoped) {
+                $colisSql .= " AND pl.site_id = :sid";
+            }
+            $colisSql .= " LIMIT 10";
+            $stmt = $pdo->prepare($colisSql);
             $stmt->bindValue(':q1', $likeQuery);
             $stmt->bindValue(':q2', $likeQuery);
             $stmt->bindValue(':q3', $likeQuery);
             $stmt->bindValue(':q4', $likeQuery);
             $stmt->bindValue(':q5', $likeQuery);
+            if ($isScoped) { $stmt->bindValue(':sid', $scopedSiteId, \PDO::PARAM_INT); }
             $stmt->execute();
             $results['colis'] = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             // Palettes (top 3)
-            $stmt = $pdo->prepare("
-                SELECT p.id, p.code, p.status, pl.reference AS pl_reference
-                FROM palettes p
-                LEFT JOIN packing_lists pl ON p.packing_list_id = pl.id
-                WHERE p.code LIKE :q
-                LIMIT 3
-            ");
+            $palSql = "SELECT p.id, p.code, p.status, pl.reference AS pl_reference
+                       FROM palettes p
+                       LEFT JOIN packing_lists pl ON p.packing_list_id = pl.id
+                       WHERE p.code LIKE :q";
+            if ($isScoped) { $palSql .= " AND pl.site_id = :sid"; }
+            $palSql .= " LIMIT 3";
+            $stmt = $pdo->prepare($palSql);
             $stmt->bindValue(':q', $likeQuery);
+            if ($isScoped) { $stmt->bindValue(':sid', $scopedSiteId, \PDO::PARAM_INT); }
             $stmt->execute();
             $results['palettes'] = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             // Packing Lists (top 3)
-            $stmt = $pdo->prepare("
-                SELECT pl.id, pl.reference, pl.status, s.name AS site_name
-                FROM packing_lists pl
-                LEFT JOIN sites s ON pl.site_id = s.id
-                WHERE pl.reference LIKE :q
-                LIMIT 3
-            ");
+            $plSql = "SELECT pl.id, pl.reference, pl.status, s.name AS site_name
+                      FROM packing_lists pl
+                      LEFT JOIN sites s ON pl.site_id = s.id
+                      WHERE pl.reference LIKE :q";
+            if ($isScoped) { $plSql .= " AND pl.site_id = :sid"; }
+            $plSql .= " LIMIT 3";
+            $stmt = $pdo->prepare($plSql);
             $stmt->bindValue(':q', $likeQuery);
+            if ($isScoped) { $stmt->bindValue(':sid', $scopedSiteId, \PDO::PARAM_INT); }
             $stmt->execute();
             $results['packing_lists'] = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 

@@ -43,6 +43,7 @@ if ($packingList->status !== 'open') {
 ?>
 
 <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/update/<?= $packingList->id ?>" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
     <div class="card">
         <div class="card-header">
             <h5 class="mb-0">Modifier la Packing List : <?= htmlspecialchars($packingList->reference) ?></h5>

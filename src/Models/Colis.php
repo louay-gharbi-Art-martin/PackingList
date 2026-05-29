@@ -50,7 +50,29 @@ class Colis
      * @var Colis[]
      */
     public array $children = [];
-    
+
+    /**
+     * Garde d'appartenance par site. Résout la palette directe ou, pour un
+     * colis enfant, la palette du colis parent. Refuse par défaut si le colis
+     * n'est rattaché à rien (ne devrait pas arriver en pratique).
+     */
+    public function isAccessibleBy(\App\Models\User $user): bool
+    {
+        if ($user->site_id === null || $user->hasRole('Administrateur')) {
+            return true;
+        }
+        $paletteId = $this->palette_id;
+        if ($paletteId === null && $this->parent_colis_id !== null) {
+            $parent = self::findById($this->parent_colis_id);
+            $paletteId = $parent?->palette_id;
+        }
+        if ($paletteId === null) {
+            return false;
+        }
+        $palette = Palette::findById((int)$paletteId);
+        return $palette !== null && $palette->isAccessibleBy($user);
+    }
+
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seule la méthode search est modifiée.
     
@@ -701,6 +723,15 @@ class Colis
         return $colis;
     }
 
+    /**
+     * Parsing du payload QR. Centralise les deux formats supportes :
+     *  - ancien : "cle|valeur;cle|valeur;..."
+     *  - nouveau : 12 valeurs positionnelles separees par ";"
+     *
+     * En cas d echec (format inattendu, mauvais nombre de champs), retourne
+     * un tableau vide et journalise le payload rejete (sans le contenu sensible
+     * complet : tronque a 200 caracteres) pour faciliter le diagnostic terrain.
+     */
     public static function parseQrPayload(string $payload): array
     {
         $parsed = [];
@@ -718,6 +749,9 @@ class Colis
             if (count($values) === count($expected)) {
                 $parsed = array_combine($expected, $values);
             }
+        }
+        if (empty($parsed)) {
+            error_log("Colis::parseQrPayload - format invalide, payload rejete (tronque): " . substr($payload, 0, 200));
         }
         return $parsed;
     }

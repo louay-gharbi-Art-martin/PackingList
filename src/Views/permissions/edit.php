@@ -9,6 +9,7 @@
 
 <?php if (isset($permission) && $permission instanceof App\Models\Permission): ?>
     <form action="<?= htmlspecialchars($baseUrl) ?>/permissions/update/<?= $permission->id ?>" method="post" class="needs-validation" novalidate>
+            <?= \App\Lib\Csrf::field() ?>
         <div class="form-group mb-3">
             <label for="name" class="form-label">Nom de la Permission (Code) :</label>
             <input type="text" class="form-control <?= isset($errors['name']) ? 'is-invalid' : '' ?>" id="name" name="name" required value="<?= htmlspecialchars($request->post('name', $permission->name)) ?>" placeholder="ex: user_create">

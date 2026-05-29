@@ -41,6 +41,7 @@ class PaletteController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List parente non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Les palettes ne peuvent être ajoutées qu'à des Packing Lists ouvertes.");
@@ -165,6 +166,7 @@ public function indexAll(Request $request): Response
             $this->flash(FLASH_ERROR, "Palette non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
 
         $packingList = PackingList::findById($palette->packing_list_id);
         $colis = Colis::findByPaletteId($id);
@@ -207,6 +209,7 @@ public function indexAll(Request $request): Response
             $this->flash(FLASH_ERROR, "Palette non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/palettes/show/' . $id));
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
 
         if ($palette->status !== 'generated') {
             $this->flash(FLASH_INFO, "Cette palette n'est pas en statut 'générée' ou est déjà ouverte.");
@@ -249,6 +252,7 @@ public function indexAll(Request $request): Response
         $this->authorize('palette_update_max_colis');
         $palette = Palette::findById($id);
         if (!$palette) { /* ... erreur ... */ $this->flash(FLASH_ERROR, "Palette non trouvée."); return $this->redirect($request->server('HTTP_REFERER', '/palettes/show/' . $id));}
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
         if ($palette->status !== 'open') { /* ... erreur ... */ $this->flash(FLASH_ERROR, "Le max_colis ne peut être modifié que pour une palette ouverte."); return $this->redirect('/palettes/show/' . $id); }
 
         $newMaxColis = (int)$request->post('max_colis_edit'); // Nom différent pour éviter conflit avec le form d'ouverture
@@ -343,10 +347,11 @@ public function indexAll(Request $request): Response
         $this->authorize('palette_close');
 
         $palette = Palette::findById($id);
-        if (!$palette || $palette->status !== 'open') { 
-            $this->flash(FLASH_ERROR, "La palette ne peut être fermée que si elle est ouverte."); 
-            return $this->redirect('/palettes/show/' . $id); 
+        if (!$palette || $palette->status !== 'open') {
+            $this->flash(FLASH_ERROR, "La palette ne peut être fermée que si elle est ouverte.");
+            return $this->redirect('/palettes/show/' . $id);
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
 
         $updateData = [
             'status' => 'closed',
@@ -375,6 +380,7 @@ public function indexAll(Request $request): Response
             $this->flash(FLASH_ERROR, "Palette non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/packing-lists')); // Rediriger vers la liste des PL si la palette n'existe plus
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
 
         $packingListId = $palette->packing_list_id; // Pour la redirection
 
@@ -436,11 +442,13 @@ public function indexAll(Request $request): Response
 
         $selectedPaletteIds = explode(',', $selectedPaletteIdsString);
         $palettesToPrint = [];
+        $currentUser = Auth::user();
         foreach ($selectedPaletteIds as $paletteId) {
             $palette = Palette::findById((int)$paletteId);
-            if ($palette && !empty($palette->qr_code_path)) { // S'assurer que le QR code a été généré
-                $palettesToPrint[] = $palette;
-            }
+            if (!$palette || empty($palette->qr_code_path)) { continue; }
+            // Cloisonnement par site: ne jamais imprimer le QR d'une palette hors périmètre.
+            if ($currentUser && !$palette->isAccessibleBy($currentUser)) { continue; }
+            $palettesToPrint[] = $palette;
         }
 
         if (empty($palettesToPrint)) {
@@ -479,6 +487,7 @@ public function indexAll(Request $request): Response
             $this->flash(FLASH_ERROR, "Palette non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
         }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
 
         if (Palette::reopen($id)) {
             $this->flash(FLASH_SUCCESS, "Palette \"" . htmlspecialchars($palette->code) . "\" réouverte avec succès.");

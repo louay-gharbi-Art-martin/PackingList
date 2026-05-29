@@ -14,6 +14,7 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <form method="post" action="<?= htmlspecialchars($formAction ?? '') ?>" class="move-colis-form">
+        <?= \App\Lib\Csrf::field() ?>
         <?php if (!empty($redirectUrl)) : ?>
             <input type="hidden" name="source_palette_redirect_url" value="<?= htmlspecialchars($redirectUrl) ?>">
         <?php endif; ?>
