@@ -292,6 +292,47 @@ class User
 
 
     /**
+     * Valide la politique de mot de passe (création/édition).
+     * Retourne null si le mot de passe est conforme, ou le message d'erreur sinon.
+     *
+     * Politique : >= 12 caracteres, au moins une minuscule, une majuscule, un chiffre.
+     */
+    public static function validatePasswordPolicy(string $password): ?string
+    {
+        if (strlen($password) < 12) {
+            return "Le mot de passe doit contenir au moins 12 caractères.";
+        }
+        if (!preg_match('/[a-z]/', $password)) {
+            return "Le mot de passe doit contenir au moins une lettre minuscule.";
+        }
+        if (!preg_match('/[A-Z]/', $password)) {
+            return "Le mot de passe doit contenir au moins une lettre majuscule.";
+        }
+        if (!preg_match('/\d/', $password)) {
+            return "Le mot de passe doit contenir au moins un chiffre.";
+        }
+        return null;
+    }
+
+    /**
+     * Met a jour uniquement le hash du mot de passe (utilise pour le rehash transparent).
+     * Ne touche pas a updated_at pour ne pas perturber les audits d'edition.
+     */
+    public static function updatePasswordHash(int $id, string $hash): bool
+    {
+        try {
+            $pdo = getPDO();
+            $stmt = $pdo->prepare("UPDATE users SET password_hash = :h WHERE id = :id");
+            $stmt->bindValue(':h', $hash, PDO::PARAM_STR);
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            return $stmt->execute();
+        } catch (PDOException $e) {
+            error_log("Erreur User::updatePasswordHash pour ID {$id}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Méthode d'hydratation pour créer un objet User à partir d'un tableau de données.
      *
      * @param array $data Les données de l'utilisateur.
