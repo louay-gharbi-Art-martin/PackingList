@@ -723,6 +723,15 @@ class Colis
         return $colis;
     }
 
+    /**
+     * Parsing du payload QR. Centralise les deux formats supportes :
+     *  - ancien : "cle|valeur;cle|valeur;..."
+     *  - nouveau : 12 valeurs positionnelles separees par ";"
+     *
+     * En cas d echec (format inattendu, mauvais nombre de champs), retourne
+     * un tableau vide et journalise le payload rejete (sans le contenu sensible
+     * complet : tronque a 200 caracteres) pour faciliter le diagnostic terrain.
+     */
     public static function parseQrPayload(string $payload): array
     {
         $parsed = [];
@@ -740,6 +749,9 @@ class Colis
             if (count($values) === count($expected)) {
                 $parsed = array_combine($expected, $values);
             }
+        }
+        if (empty($parsed)) {
+            error_log("Colis::parseQrPayload - format invalide, payload rejete (tronque): " . substr($payload, 0, 200));
         }
         return $parsed;
     }

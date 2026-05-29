@@ -5,11 +5,28 @@
  * Fichier de configuration pour la connexion à la base de données.
  */
 
+// En production, on refuse explicitement les fallbacks dangereux (root / mot de passe vide).
+// Hors production, on conserve les valeurs par defaut pour ne pas casser l'environnement
+// de developpement local (Laragon par defaut).
+$isProd = (defined('APP_ENV') && APP_ENV === 'production');
+
+$dbUserEnv = getenv('DB_USER');
+$dbPasswordEnv = getenv('DB_PASSWORD');
+
+if ($isProd) {
+    if ($dbUserEnv === false || $dbUserEnv === '' || $dbPasswordEnv === false) {
+        // Echec explicite : ne JAMAIS tomber sur root / vide en production.
+        throw new \RuntimeException(
+            "Configuration BDD invalide en production : les variables d'environnement DB_USER et DB_PASSWORD doivent etre definies."
+        );
+    }
+}
+
 define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
 define('DB_PORT', getenv('DB_PORT') ?: '3306');
 define('DB_NAME', getenv('DB_NAME') ?: 'packing_list_db');
-define('DB_USER', getenv('DB_USER') ?: 'root');
-define('DB_PASSWORD', getenv('DB_PASSWORD') ?: '');
+define('DB_USER', $dbUserEnv !== false && $dbUserEnv !== '' ? $dbUserEnv : 'root');
+define('DB_PASSWORD', $dbPasswordEnv !== false ? $dbPasswordEnv : '');
 define('DB_CHARSET', getenv('DB_CHARSET') ?: 'utf8mb4');
 
 /**
@@ -45,10 +62,10 @@ function getPDO(): PDO
             // Créer une nouvelle instance de PDO
             $pdoInstance = new PDO(DB_DSN, DB_USER, DB_PASSWORD, PDO_OPTIONS);
         } catch (PDOException $e) {
-            // En cas d'échec de la connexion, afficher un message d'erreur et arrêter le script.
-            // En production, vous voudrez peut-être logger cette erreur et afficher un message plus générique.
-            error_log("Erreur de connexion à la base de données : " . $e->getMessage());
-            die("Erreur de connexion à la base de données. Veuillez vérifier la configuration ou contacter l'administrateur.");
+            // Logger en clair cote serveur puis relancer l'exception : le try/catch global
+            // de index.php produira la page 500 coherente (et masquera les details en prod).
+            error_log("Erreur de connexion a la base de donnees : " . $e->getMessage());
+            throw $e;
         }
     }
 

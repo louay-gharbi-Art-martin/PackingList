@@ -35,13 +35,16 @@ use App\Lib\Response;
 use App\Lib\Router;
 use App\Controllers\HomeController;
 use App\Controllers\AuthController;
-use App\Controllers\UserController; 
+use App\Controllers\UserController;
 use App\Controllers\RoleController;
+use App\Controllers\PermissionController;
 use App\Controllers\SettingController;
 use App\Controllers\PackingListController;
 use App\Controllers\PaletteController;
+use App\Controllers\ColisController;
 use App\Controllers\TheoreticalExportController;
 use App\Controllers\SearchController;
+use App\Controllers\SiteController;
 
 // error_log("DEBUG 6: Use statements processed");
 
@@ -160,21 +163,6 @@ $router->post('/sites/deactivate/{id}', [SiteController::class, 'deactivateSite'
 $router->post('/sites/reactivate/{id}', [SiteController::class, 'reactivateSite']);
 $router->post('/sites/force-delete/{id}', [SiteController::class, 'forceDeleteSite']);
 
-/*
-$router->get('/test-db', 'HomeController@testDb');
-$router->get('/greet/{name}', 'HomeController@greet');
-$router->get('/redirect-test', [HomeController::class, 'redirectToHome']);
-$router->get('/json-test', [HomeController::class, 'jsonData']);
-*/
-
-$router->get('/hello-closure/{name}', function(Request $request, string $name) {
-    $message = $request->get('message', 'Pas de message');
-    $content = "<h1>Salutations de la Closure, " . htmlspecialchars($name) . "!</h1>";
-    $content .= "<p>Message GET: " . htmlspecialchars($message) . "</p>";
-    $content .= "<p><a href=\"" . BASE_URL . "/\">Retour à l'accueil</a></p>"; // Utiliser BASE_URL ici car $baseUrl n'est pas injecté pour les closures
-    return new Response($content);
-});
-// error_log("DEBUG 9: Routes defined");
 
 // 6. Vérification CSRF centrale pour toute requête POST.
 // Doit s'exécuter AVANT le dispatch — les formulaires (Tâche 1.3) et les fetch AJAX (Tâche 1.4)

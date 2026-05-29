@@ -174,29 +174,8 @@ class ColisController extends BaseController
             return $this->redirect('/colis/scan');
         }
 
-        // 1. Parser le payload selon le format détecté
-        $parsedPayload = [];
-        if (strpos($colisPayloadString, '|') !== false) {
-            // Ancien format cle|valeur;cle|valeur
-            $pairs = explode(';', $colisPayloadString);
-            foreach ($pairs as $pair) {
-                $keyValue = explode('|', $pair, 2);
-                if (count($keyValue) === 2 && trim($keyValue[0]) !== '') {
-                    $parsedPayload[trim($keyValue[0])] = trim($keyValue[1]);
-                }
-            }
-        } else {
-            // Nouveau format : valeurs seules séparées par ';' dans un ordre fixe
-            $expectedKeys = [
-                'package_number', 'qty', 'of_number', 'ref_interne', 'client_name',
-                'ref_article', 'label', 'sku', 'order_number', 'unit',
-                'code_postal', 'ligne'
-            ];
-            $values = array_map('trim', explode(';', $colisPayloadString));
-            if (count($values) === count($expectedKeys)) {
-                $parsedPayload = array_combine($expectedKeys, $values);
-            }
-        }
+        // Parsing centralise (gere ancien format "cle|valeur" et nouveau positionnel).
+        $parsedPayload = Colis::parseQrPayload($colisPayloadString);
 
         if (empty($parsedPayload)) {
             $this->flash(FLASH_ERROR, "Format du payload QR colis invalide ou vide après parsing.");
@@ -585,27 +564,8 @@ class ColisController extends BaseController
             return Response::json(['error' => 'Payload du QR code vide.'], 400);
         }
 
-        // Parser le payload
-        $parsedPayload = [];
-        if (strpos($colisPayloadString, '|') !== false) {
-            $pairs = explode(';', $colisPayloadString);
-            foreach ($pairs as $pair) {
-                $keyValue = explode('|', $pair, 2);
-                if (count($keyValue) === 2 && trim($keyValue[0]) !== '') {
-                    $parsedPayload[trim($keyValue[0])] = trim($keyValue[1]);
-                }
-            }
-        } else {
-            $expectedKeys = [
-                'package_number', 'qty', 'of_number', 'ref_interne', 'client_name',
-                'ref_article', 'label', 'sku', 'order_number', 'unit',
-                'code_postal', 'ligne'
-            ];
-            $values = array_map('trim', explode(';', $colisPayloadString));
-            if (count($values) === count($expectedKeys)) {
-                $parsedPayload = array_combine($expectedKeys, $values);
-            }
-        }
+        // Parsing centralise (cf. Colis::parseQrPayload).
+        $parsedPayload = Colis::parseQrPayload($colisPayloadString);
 
         if (empty($parsedPayload)) {
             return Response::json(['error' => 'Format du payload invalide.'], 400);
@@ -618,16 +578,15 @@ class ColisController extends BaseController
 
         $activeParentId = $_SESSION['active_parent_colis_id'] ?? null;
 
-        // Vérification doublon
-        if (!$activeParentId) {
-            $currentParentNumber = null;
-            if ($activeParentId) {
-                $currentParent = Colis::findById((int)$activeParentId);
-                $currentParentNumber = $currentParent ? $currentParent->package_number : null;
-            }
-            if ($packageNumber !== $currentParentNumber && Colis::packageNumberExists($packageNumber)) {
-                return Response::json(['error' => 'Ce colis a déjà été scanné.'], 409);
-            }
+        // Verification doublon : on autorise le re-scan du numero de parent en mode groupage
+        // (signal de fin de groupage), sinon on rejette tout doublon.
+        $currentParentNumber = null;
+        if ($activeParentId) {
+            $currentParent = Colis::findById((int)$activeParentId);
+            $currentParentNumber = $currentParent ? $currentParent->package_number : null;
+        }
+        if ($packageNumber !== $currentParentNumber && Colis::packageNumberExists($packageNumber)) {
+            return Response::json(['error' => 'Ce colis a déjà été scanné.'], 409);
         }
 
         // Capacité
