@@ -246,14 +246,42 @@ class Colis
      */
     public static function moveToPalette(int $colisId, int $newPaletteId): bool
     {
-        $sql = "UPDATE colis SET palette_id = :new_palette_id, updated_at = NOW() WHERE id = :colis_id";
-        
         try {
             $pdo = getPDO();
-            $stmt = $pdo->prepare($sql);
-            $stmt->bindParam(':new_palette_id', $newPaletteId, PDO::PARAM_INT);
-            $stmt->bindParam(':colis_id', $colisId, PDO::PARAM_INT);
-            
+
+            // Resoudre la palette effective du colis : si colis enfant (palette_id NULL,
+            // parent_colis_id defini), on remonte au parent pour trouver la palette source.
+            $colis = self::findById($colisId);
+            if (!$colis) {
+                error_log("Colis::moveToPalette - colis {$colisId} introuvable.");
+                return false;
+            }
+            $sourcePaletteId = $colis->palette_id;
+            if ($sourcePaletteId === null && $colis->parent_colis_id !== null) {
+                $parent = self::findById($colis->parent_colis_id);
+                $sourcePaletteId = $parent?->palette_id;
+            }
+
+            $sourcePalette = $sourcePaletteId !== null ? Palette::findById((int)$sourcePaletteId) : null;
+            $destPalette   = Palette::findById($newPaletteId);
+
+            if (!$sourcePalette || !$destPalette) {
+                error_log("Colis::moveToPalette - palette source ou destination introuvable (colis {$colisId} -> palette {$newPaletteId}).");
+                return false;
+            }
+
+            // INVARIANT METIER : aucun deplacement inter-Packing-List ne doit etre possible.
+            // Backstop modele : defense en profondeur, independant du chemin d'appel.
+            if ((int)$sourcePalette->packing_list_id !== (int)$destPalette->packing_list_id) {
+                error_log("Colis::moveToPalette - REFUS inter-PL : colis {$colisId} "
+                    . "(PL {$sourcePalette->packing_list_id}) -> palette {$newPaletteId} "
+                    . "(PL {$destPalette->packing_list_id}).");
+                return false;
+            }
+
+            $stmt = $pdo->prepare("UPDATE colis SET palette_id = :pid, updated_at = NOW() WHERE id = :cid");
+            $stmt->bindValue(':pid', $newPaletteId, PDO::PARAM_INT);
+            $stmt->bindValue(':cid', $colisId, PDO::PARAM_INT);
             return $stmt->execute();
         } catch (PDOException $e) {
             error_log("Erreur Colis::moveToPalette pour colis ID {$colisId} vers palette ID {$newPaletteId}: " . $e->getMessage());
