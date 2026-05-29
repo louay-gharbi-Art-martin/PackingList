@@ -50,7 +50,29 @@ class Colis
      * @var Colis[]
      */
     public array $children = [];
-    
+
+    /**
+     * Garde d'appartenance par site. Résout la palette directe ou, pour un
+     * colis enfant, la palette du colis parent. Refuse par défaut si le colis
+     * n'est rattaché à rien (ne devrait pas arriver en pratique).
+     */
+    public function isAccessibleBy(\App\Models\User $user): bool
+    {
+        if ($user->site_id === null || $user->hasRole('Administrateur')) {
+            return true;
+        }
+        $paletteId = $this->palette_id;
+        if ($paletteId === null && $this->parent_colis_id !== null) {
+            $parent = self::findById($this->parent_colis_id);
+            $paletteId = $parent?->palette_id;
+        }
+        if ($paletteId === null) {
+            return false;
+        }
+        $palette = Palette::findById((int)$paletteId);
+        return $palette !== null && $palette->isAccessibleBy($user);
+    }
+
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seule la méthode search est modifiée.
     

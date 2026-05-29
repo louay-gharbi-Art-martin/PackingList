@@ -201,15 +201,16 @@ class PackingListController extends BaseController
 
     public function show(Request $request, int $id): Response
         {
-            $this->authorize('packinglist_read_all'); 
+            $this->authorize('packinglist_read_all');
             $packingList = PackingList::findById($id);
-            
+
             if (!$packingList) {
                 $this->flash(FLASH_ERROR, "Packing List non trouvée.");
                 return $this->redirect('/packing-lists');
             }
-            
-            $packingList->loadSite(); 
+            if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
+
+            $packingList->loadSite();
             $palettes = Palette::findByPackingListId($id);
 
             // Quantité totale scannée
@@ -248,6 +249,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Seules les Packing Lists ouvertes peuvent être modifiées.");
@@ -276,6 +278,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Seules les Packing Lists ouvertes peuvent être modifiées.");
@@ -329,6 +332,12 @@ class PackingListController extends BaseController
         // Vérifier la permission 'packinglist_close' si implémentée
         // if (!Auth::user()->hasPermission('packinglist_close')) { ... }
         $this->authorize('packinglist_close');
+        $pl = PackingList::findById($id);
+        if (!$pl) {
+            $this->flash(FLASH_ERROR, "Packing List non trouvée.");
+            return $this->redirect('/packing-lists');
+        }
+        if ($r = $this->denyIfNotAccessible($pl, '/packing-lists')) return $r;
         $userId = Auth::id();
         if (PackingList::close($id, $userId)) {
             $this->flash(FLASH_SUCCESS, 'Packing List fermée avec succès.');
@@ -347,14 +356,15 @@ class PackingListController extends BaseController
     public function deletePl(Request $request, int $id): Response
     {
         $this->authorize('packinglist_delete');
-       
-        
+
+
         $packingList = PackingList::findById($id); // Récupérer pour le message flash
 
         if (!$packingList) {
              $this->flash(FLASH_ERROR, 'Packing List non trouvée.');
              return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if (PackingList::delete($id)) {
             $this->flash(FLASH_SUCCESS, 'Packing List "' . htmlspecialchars($packingList->reference) . '" supprimée avec succès.');
@@ -393,6 +403,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List parente non trouvée.");
             return $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         if ($packingList->status !== 'open') {
             $this->flash(FLASH_ERROR, "Les palettes ne peuvent être ajoutées qu'à des Packing Lists ouvertes.");
@@ -451,6 +462,7 @@ class PackingListController extends BaseController
             $this->flash(FLASH_ERROR, "Packing List non trouvée.");
             return $this->redirect('/packing-lists');
         }
+        if ($r = $this->denyIfNotAccessible($pl, '/packing-lists')) return $r;
 
         if (PackingList::reopen($id)) {
             $this->flash(FLASH_SUCCESS, 'Packing List "' . htmlspecialchars($pl->reference) . '" réouverte avec succès.');
@@ -476,6 +488,7 @@ class PackingListController extends BaseController
             $response->send();
             exit;
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
 
         $colisList = Colis::findAllByPackingListId($packingListId, 'p.code ASC, c.package_number ASC');
 
@@ -692,6 +705,7 @@ class PackingListController extends BaseController
             $response->send();
             exit;
         }
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
 
         $colisList = Colis::findAllByPackingListId($packingListId, 'p.code ASC, c.package_number ASC');
 
@@ -771,6 +785,13 @@ public function exportSynthesisToXlsx(Request $request, int $id): void
 {
     $this->authorize('packinglist_export_colis_xlsx');
     $packingList = PackingList::findById($id);
+    if (!$packingList) {
+        $this->flash(FLASH_ERROR, "Packing List non trouvée pour l'export synthèse.");
+        $r = $this->redirect($request->server('HTTP_REFERER', '/packing-lists'));
+        $r->send();
+        exit;
+    }
+    if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) { $r->send(); exit; }
     $data = Colis::getAggregationSummaryByPackingList($id);
 
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();

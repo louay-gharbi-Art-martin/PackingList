@@ -30,9 +30,21 @@ class Palette
     public ?string $siteName = null;
     public ?int $colisCount = null;
 
+    /**
+     * Garde d'appartenance par site, déléguée à la Packing List parente.
+     */
+    public function isAccessibleBy(\App\Models\User $user): bool
+    {
+        if ($user->site_id === null || $user->hasRole('Administrateur')) {
+            return true;
+        }
+        $pl = PackingList::findById($this->packing_list_id);
+        return $pl !== null && $pl->isAccessibleBy($user);
+    }
+
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seules les méthodes de recherche sont ajoutées/modifiées à la fin.
-    
+
     public static function create(int $packingListId, ?int $userId = null): Palette|false
     {
         $pdo = getPDO();

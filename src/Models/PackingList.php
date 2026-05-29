@@ -22,9 +22,22 @@ class PackingList
     public string $updated_at;
     public ?Site $site = null;
 
+    /**
+     * Garde d'appartenance par site. Cloisonne l'accès aux non-administrateurs
+     * rattachés à un site. Les administrateurs et les comptes sans site_id ont
+     * un accès global.
+     */
+    public function isAccessibleBy(\App\Models\User $user): bool
+    {
+        if ($user->site_id === null || $user->hasRole('Administrateur')) {
+            return true;
+        }
+        return $this->site_id !== null && (int)$this->site_id === (int)$user->site_id;
+    }
+
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seules les méthodes de recherche sont ajoutées/modifiées à la fin.
-    
+
     public static function create(string $shipDateString, ?int $siteId, ?int $userId = null): PackingList|false
     {
         $pdo = getPDO();

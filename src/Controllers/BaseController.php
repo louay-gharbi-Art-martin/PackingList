@@ -244,4 +244,22 @@ abstract class BaseController
         }
         $_SESSION[$type] = $message;
     }
+
+    /**
+     * Garde d'accès objet : si l'utilisateur n'a pas le droit d'accéder à
+     * $obj (cloisonnement par site), retourne une Response de redirection
+     * avec flash. Sinon retourne null.
+     *
+     * À appeler juste après findById() (et après authorize()) :
+     *   if ($r = $this->denyIfNotAccessible($obj, '/palettes')) return $r;
+     */
+    protected function denyIfNotAccessible(object $obj, string $redirectUrl = '/'): ?Response
+    {
+        $user = Auth::user();
+        if ($user && method_exists($obj, 'isAccessibleBy') && !$obj->isAccessibleBy($user)) {
+            $this->flash(FLASH_ERROR, "Accès non autorisé à cet élément.");
+            return $this->redirect($redirectUrl);
+        }
+        return null;
+    }
 }

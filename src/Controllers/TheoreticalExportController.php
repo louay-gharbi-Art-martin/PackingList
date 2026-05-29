@@ -65,7 +65,7 @@ class TheoreticalExportController extends BaseController
             $packingList = PackingList::findById($packingListId);
             if (!$packingList || $packingList->status !== 'open') {
                 $errors['packing_list_id'] = 'La Packing List sélectionnée est invalide ou n\'est plus ouverte.';
-            } elseif ($currentUser->site_id !== null && !$currentUser->hasRole('Administrateur') && $currentUser->site_id !== $packingList->site_id) {
+            } elseif ($currentUser && !$packingList->isAccessibleBy($currentUser)) {
                 $errors['packing_list_id'] = "Vous n'êtes pas autorisé à importer un théorique pour cette Packing List.";
             }
         }
@@ -161,12 +161,8 @@ class TheoreticalExportController extends BaseController
 
         $packingList->loadSite();
 
-        // Vérifier les permissions
-        $currentUser = Auth::user();
-        if ($currentUser->site_id !== null && !$currentUser->hasRole('Administrateur') && $currentUser->site_id !== $packingList->site_id) {
-            $this->flash(FLASH_ERROR, "Accès non autorisé aux écarts de cette Packing List.");
-            return $this->redirect('/packing-lists');
-        }
+        // Cloisonnement par site uniformisé via isAccessibleBy().
+        if ($r = $this->denyIfNotAccessible($packingList, '/packing-lists')) return $r;
 
         $theoreticalData = TheoreticalExport::getByPackingListId($packingList->id);
         $scannedData = Colis::getScannedQuantitiesByPackingList($packingList->id);
