@@ -33,6 +33,43 @@ document.addEventListener('DOMContentLoaded', () => {
     // -------------------------------------------------------------------------
     // 3. LOGIQUE PRINCIPALE : LA FONCTION DE RECHERCHE AJAX
     // -------------------------------------------------------------------------
+    // ----- Helpers internes -----
+
+    // Affiche un message dans le conteneur de resultats SANS innerHTML : tout texte
+    // hostile (par exemple un payload serveur contenant <script>) est neutralise
+    // par textContent (inerte en contexte de texte ET d attribut).
+    const showAlert = (kind, message) => {
+        const div = document.createElement('div');
+        div.className = `alert alert-${kind}`;
+        div.textContent = String(message ?? '');
+        resultsContainer.replaceChildren(div);
+    };
+
+    // Reload borne : on previent l utilisateur via le conteneur ET on n efface
+    // PAS sa saisie en cours. Si une saisie est en cours dans l un des champs,
+    // on affiche un bouton "Recharger maintenant" plutot que de recharger
+    // silencieusement (evite la perte de saisie).
+    const requestReload = (reason) => {
+        const hasTypedInput = searchInputs.some(inp => inp && inp.value && inp.value.trim() !== '');
+        const container = document.createElement('div');
+        container.className = 'alert alert-warning d-flex justify-content-between align-items-center';
+        const span = document.createElement('span');
+        span.textContent = reason || 'Session expirée. Veuillez recharger la page.';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-warning ms-3';
+        btn.textContent = 'Recharger maintenant';
+        btn.addEventListener('click', () => window.location.reload());
+        container.appendChild(span);
+        container.appendChild(btn);
+        resultsContainer.replaceChildren(container);
+        if (!hasTypedInput) {
+            // Aucune saisie en cours : auto-reload apres 1.5s pour confort utilisateur.
+            setTimeout(() => window.location.reload(), 1500);
+        }
+        // Sinon, l utilisateur conserve sa saisie ; il clique quand il veut.
+    };
+
     const performSearch = async (query, type) => {
         if (currentDataTable) {
             currentDataTable.destroy();
@@ -40,7 +77,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!query) {
-            resultsContainer.innerHTML = '<div class="text-center text-muted p-4"><p>Utilisez l\'un des champs ci-dessus.</p></div>';
+            const div = document.createElement('div');
+            div.className = 'text-center text-muted p-4';
+            const p = document.createElement('p');
+            p.textContent = 'Utilisez l\'un des champs ci-dessus.';
+            div.appendChild(p);
+            resultsContainer.replaceChildren(div);
             return;
         }
 
@@ -55,9 +97,8 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const token = window.csrfToken ? window.csrfToken() : '';
             if (!token) {
-                // Page chargee avant deploiement CSRF, ou meta manquante : on recharge.
-                resultsContainer.innerHTML = `<div class="alert alert-warning">Session expiree. Rechargement en cours...</div>`;
-                setTimeout(() => window.location.reload(), 800);
+                // Meta CSRF absente : page chargee avant deploiement Phase 1.
+                requestReload('Session expirée (jeton manquant). Veuillez recharger la page.');
                 return;
             }
             const response = await fetch(apiUrl, {
@@ -79,10 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (!response.ok) {
-                // CSRF expire : auto-reload pour recuperer un nouveau token
+                // CSRF expire : signal explicite du serveur (reload:true). On borne le reload.
                 if (payload && payload.reload) {
-                    resultsContainer.innerHTML = `<div class="alert alert-warning">Session expiree. Rechargement en cours...</div>`;
-                    setTimeout(() => window.location.reload(), 800);
+                    requestReload(payload.error || 'Session expirée. Veuillez recharger la page.');
                     return;
                 }
                 const msg = (payload && payload.error)
@@ -99,8 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             console.error('Erreur de recherche:', error);
-            const safe = (error && error.message) ? String(error.message).replace(/[<>]/g, '') : 'Une erreur est survenue.';
-            resultsContainer.innerHTML = `<div class="alert alert-danger">${safe}</div>`;
+            showAlert('danger', (error && error.message) ? error.message : 'Une erreur est survenue.');
         } finally {
             spinner.style.display = 'none';
         }
