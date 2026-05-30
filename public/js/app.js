@@ -430,9 +430,16 @@ $(document).ready(function() {
                 html += '<div class="result-section"><i class="fas fa-box me-1"></i>Colis (' + data.colis.length + ')</div>';
                 data.colis.forEach(function(c) {
                     const subtitle = (c.of_number || '') + (c.sku ? ' — ' + c.sku : '');
-                    // Rediriger vers la palette si la colis a une palette, sinon vers la page search
-                    const colisUrl = c.palette_id ? (baseUrl + '/palettes/show/' + c.palette_id) : (baseUrl + '/search');
-                    const colisUrlEncoded = c.palette_id ? colisUrl : (baseUrl + '/search?q=' + encodeURIComponent(c.package_number));
+                    // Rediriger vers la palette si la colis en a une (directe ou via parent),
+                    // sinon vers la PL si connue, sinon repli search.
+                    let colisUrlEncoded;
+                    if (c.palette_id) {
+                        colisUrlEncoded = baseUrl + '/palettes/show/' + c.palette_id;
+                    } else if (c.pl_id) {
+                        colisUrlEncoded = baseUrl + '/packing-lists/show/' + c.pl_id;
+                    } else {
+                        colisUrlEncoded = baseUrl + '/search?q=' + encodeURIComponent(c.package_number);
+                    }
                     html += '<a class="result-item" data-url="' + colisUrlEncoded + '" href="' + colisUrlEncoded + '">' +
                         '<div class="result-icon result-icon-colis"><i class="fas fa-box"></i></div>' +
                         '<div class="result-info"><div class="result-title">' + escapeHtml(c.package_number) + '</div>' +
