@@ -86,11 +86,14 @@ class SearchController extends BaseController
             $likeQuery = '%' . $query . '%';
 
             // Colis : on joint la PL pour filtrer par site_id si necessaire.
+            // Resolution palette : COALESCE(c.palette_id, parent.palette_id) pour
+            // que les colis enfants (groupages) heritent de la palette de leur parent.
             $colisSql = "SELECT c.id, c.package_number, c.of_number, c.sku, c.label, c.client_name,
                                 p.id AS palette_id, p.code AS palette_code,
                                 pl.id AS pl_id, pl.reference AS pl_reference
                          FROM colis c
-                         LEFT JOIN palettes p ON c.palette_id = p.id
+                         LEFT JOIN colis parent ON c.parent_colis_id = parent.id
+                         LEFT JOIN palettes p ON p.id = COALESCE(c.palette_id, parent.palette_id)
                          LEFT JOIN packing_lists pl ON p.packing_list_id = pl.id
                          WHERE (c.package_number LIKE :q1
                             OR c.of_number LIKE :q2
