@@ -525,9 +525,13 @@ class Colis
 
     public static function getScannedQuantitiesBySite(int $siteId, array $filters = []): array
     {
+        // Inclut les colis enfants (groupages) via COALESCE(c.palette_id, parent.palette_id)
+        // pour rester coherent avec getScannedQuantitiesByPackingList. Sans ca, les enfants
+        // (palette_id NULL) etaient totalement exclus du total scanne par site.
         $sql = "SELECT c.of_number, c.order_number, c.sku, SUM(c.quantity) as total_scanned_quantity
                 FROM colis c
-                INNER JOIN palettes pal ON c.palette_id = pal.id
+                LEFT JOIN colis parent ON c.parent_colis_id = parent.id
+                INNER JOIN palettes pal ON pal.id = COALESCE(c.palette_id, parent.palette_id)
                 INNER JOIN packing_lists pl ON pal.packing_list_id = pl.id
                 WHERE pl.site_id = :site_id
                   AND pal.status IN ('open', 'closed')";
