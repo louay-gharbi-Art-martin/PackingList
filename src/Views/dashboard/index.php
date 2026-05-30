@@ -19,40 +19,64 @@ use App\Models\Site as SiteModel;
     gap: 1.25rem;
 }
 
-/* Welcome bar */
-.welcome-bar {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-radius: 12px;
-    padding: 20px 28px;
-    color: white;
+/* Top bar (bandeau dashboard) */
+.dash-topbar {
+    position: relative;
+    background: #1e293b;            /* slate 800 — neutre, institutionnel */
+    border-radius: 10px;
+    padding: 22px 28px;
+    color: #e2e8f0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 16px;
+    overflow: hidden;
 }
-.welcome-bar .welcome-text h2 {
-    font-size: 1.4rem;
-    margin: 0;
+/* Filet d'accent discret à gauche */
+.dash-topbar::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 4px;
+    background: #3b82f6;            /* bleu accent sobre */
+}
+.dash-topbar .topbar-main { min-width: 0; }
+.dash-topbar .topbar-title {
+    font-size: 1.15rem;
     font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.01em;
+    color: #f8fafc;
 }
-.welcome-bar .welcome-text p {
-    margin: 4px 0 0;
-    opacity: 0.85;
-    font-size: 0.85rem;
+.dash-topbar .topbar-meta {
+    margin: 6px 0 0;
+    font-size: 0.8rem;
+    color: #94a3b8;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
 }
-.welcome-bar .welcome-time {
-    text-align: right;
+.dash-topbar .topbar-meta .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
 }
-.welcome-bar .welcome-time .current-time {
-    font-size: 1.8rem;
-    font-weight: 700;
+.dash-topbar .topbar-meta .meta-sep { color: #475569; }
+.dash-topbar .topbar-meta .meta-value { color: #cbd5e1; font-weight: 500; }
+.dash-topbar .topbar-time { text-align: right; flex-shrink: 0; }
+.dash-topbar .topbar-time .current-time {
+    font-size: 1.5rem;
+    font-weight: 600;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
+    color: #f1f5f9;
 }
-.welcome-bar .welcome-time .current-date {
-    font-size: 0.8rem;
-    opacity: 0.8;
+.dash-topbar .topbar-time .current-date {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    margin-top: 2px;
 }
 
 /* Widget cards */
@@ -282,15 +306,23 @@ use App\Models\Site as SiteModel;
 
 <div class="dashboard-grid">
 
-    <!-- ===== WELCOME BAR ===== -->
-    <div class="dashboard-full welcome-bar">
-        <div class="welcome-text">
-            <h2><i class="fas fa-hand-peace me-2"></i>Bonjour <?= htmlspecialchars($currentUser->first_name ?? $currentUser->username) ?> !</h2>
-            <p><i class="fas fa-globe-europe me-1"></i>Site : <?= htmlspecialchars($currentUserSiteName) ?> · 
-               Rôle : <?= htmlspecialchars(implode(', ', array_map(function($r) { return $r->name; }, $currentUser->roles ?? []))) ?>
+    <!-- ===== BANDEAU DASHBOARD ===== -->
+    <div class="dashboard-full dash-topbar">
+        <div class="topbar-main">
+            <h2 class="topbar-title">Tableau de bord opérationnel</h2>
+            <p class="topbar-meta">
+                <span class="meta-item">
+                    <i class="fas fa-warehouse"></i>
+                    <span class="meta-value"><?= htmlspecialchars($currentUserSiteName) ?></span>
+                </span>
+                <span class="meta-sep">|</span>
+                <span class="meta-item">
+                    <i class="fas fa-user-shield"></i>
+                    <span class="meta-value"><?= htmlspecialchars(implode(', ', array_map(function($r) { return $r->name; }, $currentUser->roles ?? []))) ?></span>
+                </span>
             </p>
         </div>
-        <div class="welcome-time">
+        <div class="topbar-time">
             <div class="current-time" id="dashboardClock">--:--:--</div>
             <div class="current-date" id="dashboardDate">--</div>
         </div>
