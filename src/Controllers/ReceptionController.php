@@ -147,7 +147,9 @@ class ReceptionController extends BaseController
             }
             $messages = [
                 'received'   => "Palette {$palette->code} reçue.",
-                'duplicate'  => "Palette {$palette->code} déjà reçue.",
+                'duplicate'  => $scan['other_pl_reference']
+                    ? "Palette {$palette->code} déjà reçue avec la Packing List {$scan['other_pl_reference']}."
+                    : "Palette {$palette->code} déjà reçue.",
                 'unexpected' => "Palette {$palette->code} n'appartient pas à cette Packing List : enregistrée comme inattendue.",
             ];
             $httpCodes = ['received' => 200, 'duplicate' => 409, 'unexpected' => 422];

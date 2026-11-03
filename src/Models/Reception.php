@@ -169,8 +169,8 @@ class Reception
                        (SELECT COUNT(*) FROM palettes p WHERE p.packing_list_id = pl.id AND p.status = 'closed') AS nb_palettes,
                        (SELECT COUNT(*) FROM colis c JOIN palettes p ON p.id = c.palette_id
                          WHERE p.packing_list_id = pl.id AND p.status = 'closed' AND c.parent_colis_id IS NULL) AS nb_colis,
-                       (SELECT COUNT(*) FROM reception_palettes rp JOIN palettes p ON p.id = rp.palette_id
-                         WHERE rp.reception_id = r.id AND p.packing_list_id = pl.id) AS nb_palettes_recues
+                       (SELECT COUNT(*) FROM palettes p WHERE p.packing_list_id = pl.id AND p.status = 'closed'
+                         AND p.reception_id IS NOT NULL) AS nb_palettes_recues
                 FROM packing_lists pl
                 LEFT JOIN sites s ON s.id = pl.site_id
                 LEFT JOIN receptions r ON r.packing_list_id = pl.id
@@ -187,38 +187,48 @@ class Reception
     }
 
     /**
-     * Scan d'une palette complète (R5) : tous ses colis sont considérés reçus.
-     * @return array ['status' => received|duplicate|unexpected, 'reception_palette_id' => int|null]
+     * Scan d'une palette complète (R5) : la palette et tous ses colis (enfants de groupage compris) sont marqués reçus
+     * (palettes/colis.reception_id, received_at, received_by_user_id). Une palette n'est reçue qu'une fois,
+     * toutes réceptions confondues.
+     * @return array ['status' => received|duplicate|unexpected, 'other_pl_reference' => ?string (doublon reçu avec une autre PL)]
      */
-    public static function scanPalette(Reception $reception, Palette $palette, ?int $userId, bool $auto = false): array
+    public static function scanPalette(Reception $reception, Palette $palette, ?int $userId): array
     {
         $pdo = getPDO();
-        $existing = $pdo->prepare("SELECT id FROM reception_palettes WHERE reception_id = :rid AND palette_id = :pid");
-        $existing->execute([':rid' => $reception->id, ':pid' => $palette->id]);
-        $existingId = $existing->fetchColumn();
-        if ($existingId) {
-            return ['status' => 'duplicate', 'reception_palette_id' => (int)$existingId];
-        }
-
         $unexpected = ($palette->packing_list_id !== $reception->packing_list_id);
         try {
-            $stmt = $pdo->prepare("INSERT INTO reception_palettes (reception_id, palette_id, is_unexpected, is_auto, scanned_at, scanned_by_user_id)
-                                   VALUES (:rid, :pid, :unexp, :auto, NOW(), :uid)");
+            $pdo->beginTransaction();
+            // Condition reception_id IS NULL : deux scans simultanés ne peuvent pas recevoir la palette deux fois.
+            $stmt = $pdo->prepare("UPDATE palettes SET reception_id = :rid, received_at = NOW(), received_by_user_id = :uid
+                                   WHERE id = :pid AND reception_id IS NULL");
             $stmt->bindValue(':rid', $reception->id, PDO::PARAM_INT);
-            $stmt->bindValue(':pid', $palette->id, PDO::PARAM_INT);
-            $stmt->bindValue(':unexp', $unexpected ? 1 : 0, PDO::PARAM_INT);
-            $stmt->bindValue(':auto', $auto ? 1 : 0, PDO::PARAM_INT);
             $stmt->bindValue(':uid', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+            $stmt->bindValue(':pid', $palette->id, PDO::PARAM_INT);
             $stmt->execute();
-            $newId = (int)$pdo->lastInsertId();
-        } catch (PDOException $e) {
-            if ($e->getCode() === '23000') {
-                $existing->execute([':rid' => $reception->id, ':pid' => $palette->id]);
-                return ['status' => 'duplicate', 'reception_palette_id' => (int)$existing->fetchColumn()];
+
+            if ($stmt->rowCount() === 0) {
+                $pdo->rollBack();
+                $other = $pdo->prepare("SELECT pl.reference FROM palettes p JOIN receptions r ON r.id = p.reception_id
+                                        JOIN packing_lists pl ON pl.id = r.packing_list_id WHERE p.id = :pid AND r.id <> :rid");
+                $other->execute([':pid' => $palette->id, ':rid' => $reception->id]);
+                $ref = $other->fetchColumn();
+                return ['status' => 'duplicate', 'other_pl_reference' => $ref !== false ? $ref : null];
             }
+
+            $stmt = $pdo->prepare("UPDATE colis c LEFT JOIN colis par ON par.id = c.parent_colis_id
+                                   SET c.reception_id = :rid, c.received_at = NOW(), c.received_by_user_id = :uid
+                                   WHERE c.palette_id = :pid1 OR par.palette_id = :pid2");
+            $stmt->bindValue(':rid', $reception->id, PDO::PARAM_INT);
+            $stmt->bindValue(':uid', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+            $stmt->bindValue(':pid1', $palette->id, PDO::PARAM_INT);
+            $stmt->bindValue(':pid2', $palette->id, PDO::PARAM_INT);
+            $stmt->execute();
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
-        return ['status' => $unexpected ? 'unexpected' : 'received', 'reception_palette_id' => $newId];
+        return ['status' => $unexpected ? 'unexpected' : 'received', 'other_pl_reference' => null];
     }
 
     /**
@@ -249,12 +259,12 @@ class Reception
         $rid = $reception->id;
         $plId = $reception->packing_list_id;
 
-        $stmt = $pdo->prepare("SELECT p.id, p.code, rp.id AS rp_id, rp.is_auto, rp.scanned_at
+        // Palette reçue = scannée dans n'importe quelle réception (y compris comme inattendue avec une autre PL).
+        $stmt = $pdo->prepare("SELECT p.id, p.code, p.reception_id, p.received_at
                                FROM palettes p
-                               LEFT JOIN reception_palettes rp ON rp.palette_id = p.id AND rp.reception_id = :rid
                                WHERE p.packing_list_id = :pl AND p.status = 'closed'
                                ORDER BY p.code ASC");
-        $stmt->execute([':rid' => $rid, ':pl' => $plId]);
+        $stmt->execute([':pl' => $plId]);
         $paletteRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stmt = $pdo->prepare("SELECT c.id, c.palette_id, c.package_number, c.type, c.of_number, c.sku, c.article_reference, c.label, c.quantity
@@ -264,113 +274,68 @@ class Reception
         $stmt->execute([':pl' => $plId]);
         $topColis = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmt = $pdo->prepare("SELECT ch.id, ch.parent_colis_id
-                               FROM colis ch JOIN colis par ON par.id = ch.parent_colis_id
-                               JOIN palettes p ON p.id = par.palette_id
-                               WHERE p.packing_list_id = :pl");
-        $stmt->execute([':pl' => $plId]);
-        $childToParent = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-
-        $stmt = $pdo->prepare("SELECT rc.*, pl.reference AS origin_pl_reference
-                               FROM reception_colis rc
-                               LEFT JOIN colis c ON c.id = rc.colis_id
-                               LEFT JOIN colis par ON par.id = c.parent_colis_id
-                               LEFT JOIN palettes p ON p.id = COALESCE(c.palette_id, par.palette_id)
-                               LEFT JOIN packing_lists pl ON pl.id = p.packing_list_id
-                               WHERE rc.reception_id = :rid ORDER BY rc.scanned_at ASC");
-        $stmt->execute([':rid' => $rid]);
-        $scannedColis = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $stmt = $pdo->prepare("SELECT rp.*, p.code, pl.reference AS origin_pl_reference
-                               FROM reception_palettes rp JOIN palettes p ON p.id = rp.palette_id
-                               JOIN packing_lists pl ON pl.id = p.packing_list_id
-                               WHERE rp.reception_id = :rid AND rp.is_unexpected = 1 ORDER BY rp.scanned_at ASC");
-        $stmt->execute([':rid' => $rid]);
+        // Palettes d'autres PL scannées dans cette réception.
+        $stmt = $pdo->prepare("SELECT p.id, p.code, p.received_at AS scanned_at, pl.reference AS origin_pl_reference
+                               FROM palettes p JOIN packing_lists pl ON pl.id = p.packing_list_id
+                               WHERE p.reception_id = :rid AND p.packing_list_id <> :pl ORDER BY p.received_at ASC");
+        $stmt->execute([':rid' => $rid, ':pl' => $plId]);
         $unexpectedPalettes = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        // Colis de premier niveau couverts par un scan (le colis lui-même ou l'un de ses enfants, R4).
-        $scanByTopColis = [];
-        foreach ($scannedColis as $rc) {
-            if ($rc['is_unexpected'] || $rc['colis_id'] === null) continue;
-            $cid = (int)$rc['colis_id'];
-            $topId = isset($childToParent[$cid]) ? (int)$childToParent[$cid] : $cid;
-            $scanByTopColis[$topId] ??= $rc;
-        }
 
         $colisByPalette = [];
         foreach ($topColis as $c) {
-            $rc = $scanByTopColis[(int)$c['id']] ?? null;
-            $colisByPalette[(int)$c['palette_id']][] = $c + [
-                'scanned' => $rc !== null,
-                'rc_id'   => $rc ? (int)$rc['id'] : null,
-            ];
+            $colisByPalette[(int)$c['palette_id']][] = $c;
         }
 
+        // Réception par palette complète uniquement : une palette reçue = tous ses colis reçus.
         $palettes = [];
         $counts = ['palettes_expected' => 0, 'palettes_received' => 0, 'colis_expected' => 0, 'colis_scanned' => 0,
                    'colis_received' => 0, 'unexpected' => 0];
         $missingPalettes = [];
-        $missingColis = []; // [palette_code => [colis...]] pour les palettes contrôlées en détail
         foreach ($paletteRows as $p) {
             $colis = $colisByPalette[(int)$p['id']] ?? [];
-            $nbScanned = count(array_filter($colis, fn($c) => $c['scanned']));
-            $received = $p['rp_id'] !== null;
-            $mode = !$received ? 'none' : ($nbScanned > 0 ? 'detailed' : 'global');
+            $received = $p['reception_id'] !== null;
 
             $counts['palettes_expected']++;
             $counts['colis_expected'] += count($colis);
-            $counts['colis_scanned'] += $nbScanned;
             if ($received) {
                 $counts['palettes_received']++;
-                $counts['colis_received'] += $mode === 'detailed' ? $nbScanned : count($colis);
-            }
-
-            if (!$received) {
+                $counts['colis_received'] += count($colis);
+            } else {
                 $missingPalettes[] = ['code' => $p['code'], 'nb_colis' => count($colis), 'colis' => $colis];
-            } elseif ($mode === 'detailed') {
-                $missing = array_values(array_filter($colis, fn($c) => !$c['scanned']));
-                if ($missing) $missingColis[$p['code']] = $missing;
             }
 
             $palettes[] = [
-                'id' => (int)$p['id'], 'code' => $p['code'], 'rp_id' => $p['rp_id'] !== null ? (int)$p['rp_id'] : null,
-                'received' => $received, 'is_auto' => (bool)$p['is_auto'], 'scanned_at' => $p['scanned_at'], 'mode' => $mode,
-                'nb_colis' => count($colis), 'nb_scanned' => $nbScanned, 'colis' => $colis,
+                'id' => (int)$p['id'], 'code' => $p['code'], 'received' => $received, 'scanned_at' => $p['received_at'],
+                'mode' => $received ? 'global' : 'none', 'nb_colis' => count($colis), 'colis' => $colis,
             ];
         }
 
-        $unexpectedColis = array_values(array_filter($scannedColis, fn($rc) => (int)$rc['is_unexpected'] === 1));
-        $counts['unexpected'] = count($unexpectedPalettes) + count($unexpectedColis);
-
-        $nbMissingColis = array_sum(array_map('count', $missingColis));
-        $discrepancyCount = count($missingPalettes) + $nbMissingColis + $counts['unexpected'];
+        $counts['unexpected'] = count($unexpectedPalettes);
+        $discrepancyCount = count($missingPalettes) + $counts['unexpected'];
 
         return [
             'palettes' => $palettes,
             'unexpected_palettes' => $unexpectedPalettes,
-            'unexpected_colis' => $unexpectedColis,
+            'unexpected_colis' => [], // plus de scan de colis en réception (conservé pour les vues)
             'counts' => $counts,
             'missing_palettes' => $missingPalettes,
-            'missing_colis' => $missingColis,
+            'missing_colis' => [],
             'discrepancy_count' => $discrepancyCount,
         ];
     }
 
     /**
-     * Derniers scans (palettes et colis confondus) pour l'écran de scan.
+     * Derniers scans de palettes pour l'écran de scan.
      */
     public static function getRecentScans(int $receptionId, int $limit = 5): array
     {
         try {
-            $stmt = getPDO()->prepare("SELECT * FROM (
-                    SELECT 'palette' AS kind, p.code AS label, rp.is_unexpected, rp.scanned_at, rp.id
-                    FROM reception_palettes rp JOIN palettes p ON p.id = rp.palette_id
-                    WHERE rp.reception_id = :rid1 AND rp.is_auto = 0
-                    UNION ALL
-                    SELECT 'colis' AS kind, rc.package_number AS label, rc.is_unexpected, rc.scanned_at, rc.id
-                    FROM reception_colis rc WHERE rc.reception_id = :rid2
-                ) t ORDER BY scanned_at DESC, id DESC LIMIT " . (int)$limit);
-            $stmt->execute([':rid1' => $receptionId, ':rid2' => $receptionId]);
+            $stmt = getPDO()->prepare("SELECT 'palette' AS kind, p.code AS label, (p.packing_list_id <> r.packing_list_id) AS is_unexpected,
+                                              p.received_at AS scanned_at, p.id
+                                       FROM palettes p JOIN receptions r ON r.id = p.reception_id
+                                       WHERE p.reception_id = :rid
+                                       ORDER BY p.received_at DESC, p.id DESC LIMIT " . (int)$limit);
+            $stmt->execute([':rid' => $receptionId]);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Erreur Reception::getRecentScans R{$receptionId}: " . $e->getMessage());
@@ -437,7 +402,7 @@ class Reception
     /**
      * Colisage client d'une semaine d'expédition (ISO) : colis reçus des réceptions CLÔTURÉES de la semaine,
      * tous sites confondus, groupages décomposés en colis enfants, regroupés par destination (client + code postal).
-     * Colis reçu = palette reçue en global (tous ses colis) ou colis scanné sur une palette contrôlée en détail.
+     * Colis reçu = colis d'une palette reçue (réception par palette complète).
      * Les colis manquants et les inattendus (rattachés à une autre PL) sont exclus.
      *
      * @return array ['monday', 'sunday', 'packing_lists' => état de réception des PL de la semaine,
@@ -456,9 +421,8 @@ class Reception
             $reception = self::findById((int)$pl['reception_id']);
             if (!$reception) continue;
             foreach (self::getState($reception)['palettes'] as $p) {
-                if ($p['mode'] === 'none') continue;
+                if (!$p['received']) continue;
                 foreach ($p['colis'] as $c) {
-                    if ($p['mode'] === 'detailed' && !$c['scanned']) continue;
                     $received[(int)$c['id']] = [
                         'pl_reference' => $pl['reference'],
                         'site_code' => $pl['site_code'],
