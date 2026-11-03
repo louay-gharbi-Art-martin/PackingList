@@ -417,6 +417,52 @@ public function indexAll(Request $request): Response
     }
 
     /**
+     * Supprime une palette complète (palette + tous ses colis), quel que soit son statut.
+     * Réservé au rôle Administrateur, et uniquement si la Packing List parente est ouverte.
+     * Une copie JSON des données supprimées est conservée dans logs/deleted_palettes/.
+     * @param Request $request
+     * @param int $id
+     * @return Response
+     */
+    public function forceDelete(Request $request, int $id): Response
+    {
+        $currentUser = Auth::user();
+        if (!$currentUser || !$currentUser->hasRole('Administrateur')) {
+            $this->flash(FLASH_ERROR, "Accès non autorisé. Seul un Administrateur peut supprimer une palette complète.");
+            return $this->redirect('/palettes/show/' . $id);
+        }
+
+        $palette = Palette::findById($id);
+        if (!$palette) {
+            $this->flash(FLASH_ERROR, "Palette non trouvée.");
+            return $this->redirect('/packing-lists');
+        }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
+
+        $packingList = PackingList::findById($palette->packing_list_id);
+        if (!$packingList || $packingList->status !== 'open') {
+            $this->flash(FLASH_ERROR, "Suppression impossible : la Packing List de cette palette est fermée.");
+            return $this->redirect('/palettes/show/' . $id);
+        }
+
+        $confirmCode = trim((string)$request->post('confirm_code', ''));
+        if ($confirmCode !== $palette->code) {
+            $this->flash(FLASH_ERROR, "Suppression annulée : le code saisi ne correspond pas au code de la palette.");
+            return $this->redirect('/palettes/show/' . $id);
+        }
+
+        $deletedCount = Palette::forceDeleteWithColis($id, LOG_PATH . '/deleted_palettes', $currentUser->id, $currentUser->username);
+        if ($deletedCount === false) {
+            $this->flash(FLASH_ERROR, "Erreur lors de la suppression de la palette. Aucune donnée n'a été supprimée.");
+            return $this->redirect('/palettes/show/' . $id);
+        }
+
+        error_log("SUPPRESSION PALETTE COMPLETE : palette {$palette->code} (ID {$id}, PL {$packingList->reference}) + {$deletedCount} colis, par {$currentUser->username} (ID {$currentUser->id})");
+        $this->flash(FLASH_SUCCESS, "Palette " . htmlspecialchars($palette->code) . " et ses {$deletedCount} colis supprimés définitivement.");
+        return $this->redirect('/packing-lists/show/' . $packingList->id);
+    }
+
+    /**
      * QR code de la palette avec son code écrit dessous, généré à la volée en SVG (rien n'est stocké). ?download=1 pour télécharger.
      */
     public function qrCode(Request $request, int $id): Response

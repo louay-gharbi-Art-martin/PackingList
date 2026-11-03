@@ -203,6 +203,94 @@ class Palette
         try { $pdo = getPDO(); $stmt = $pdo->prepare("DELETE FROM palettes WHERE id = :id"); $stmt->bindParam(':id', $id, PDO::PARAM_INT); return $stmt->execute(); } catch (PDOException $e) { error_log("Erreur Palette::deleteById ID {$id}: " . $e->getMessage()); return false; }
     }
 
+    /**
+     * Supprime une palette ET tous ses colis (parents + enfants) dans une transaction.
+     * Une copie JSON des lignes supprimées est écrite dans $snapshotDir avant le commit :
+     * si l'écriture échoue, rien n'est supprimé.
+     * @return int|false Nombre de colis supprimés, ou false en cas d'échec.
+     */
+    public static function forceDeleteWithColis(int $id, string $snapshotDir, ?int $userId, string $username): int|false
+    {
+        $pdo = getPDO();
+        $snapshotFile = null;
+        try {
+            $pdo->beginTransaction();
+
+            $stmt = $pdo->prepare("SELECT * FROM palettes WHERE id = :id FOR UPDATE");
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            $paletteRow = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$paletteRow) {
+                $pdo->rollBack();
+                return false;
+            }
+
+            // Les colis enfants ont le plus souvent palette_id = NULL : on les récupère via leur parent.
+            $stmt = $pdo->prepare(
+                "SELECT * FROM colis
+                 WHERE palette_id = :id1
+                    OR parent_colis_id IN (SELECT id FROM colis WHERE palette_id = :id2)
+                 FOR UPDATE"
+            );
+            $stmt->bindValue(':id1', $id, PDO::PARAM_INT);
+            $stmt->bindValue(':id2', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            $colisRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            // Copie de sauvegarde (permet une restauration manuelle)
+            if (!is_dir($snapshotDir) && !@mkdir($snapshotDir, 0755, true) && !is_dir($snapshotDir)) {
+                throw new \RuntimeException("Impossible de créer le dossier de sauvegarde : {$snapshotDir}");
+            }
+            $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', $paletteRow['code']);
+            $safeUser = preg_replace('/[^A-Za-z0-9_-]/', '_', $username);
+            $snapshotFile = $snapshotDir . '/' . $safeCode . '_' . date('Ymd_His') . '_' . $safeUser . '.json';
+            $json = json_encode([
+                'deleted_at' => date('Y-m-d H:i:s'),
+                'deleted_by_user_id' => $userId,
+                'deleted_by_username' => $username,
+                'palette' => $paletteRow,
+                'colis' => $colisRows,
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            if ($json === false || file_put_contents($snapshotFile, $json, LOCK_EX) === false) {
+                throw new \RuntimeException("Impossible d'écrire la sauvegarde : {$snapshotFile}");
+            }
+
+            // Enfants d'abord (table dérivée obligatoire en MySQL pour lire la table supprimée), puis parents, puis palette.
+            $stmt = $pdo->prepare(
+                "DELETE FROM colis
+                 WHERE parent_colis_id IN (SELECT id FROM (SELECT id FROM colis WHERE palette_id = :id) AS p)"
+            );
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            $deleted = $stmt->rowCount();
+
+            $stmt = $pdo->prepare("DELETE FROM colis WHERE palette_id = :id");
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            $deleted += $stmt->rowCount();
+
+            if ($deleted !== count($colisRows)) {
+                throw new \RuntimeException("Incohérence : {$deleted} colis supprimés pour " . count($colisRows) . " sauvegardés.");
+            }
+
+            $stmt = $pdo->prepare("DELETE FROM palettes WHERE id = :id");
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+
+            $pdo->commit();
+            return $deleted;
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($snapshotFile !== null && is_file($snapshotFile)) {
+                @unlink($snapshotFile);
+            }
+            error_log("Erreur Palette::forceDeleteWithColis ID {$id}: " . $e->getMessage());
+            return false;
+        }
+    }
+
     public static function updateFields(int $id, array $dataToUpdate): bool {
         if (empty($dataToUpdate)) return true;
         $allowedFields = ['status', 'max_colis', 'open_date_time', 'close_date_time', 'opened_by_user_id', 'closed_by_user_id', 'qr_code_path'];

@@ -134,6 +134,7 @@ $router->post('/palettes/open/{id}', [PaletteController::class, 'processOpening'
 $router->post('/palettes/update-max-colis/{id}', [PaletteController::class, 'updateMaxColis']);
 $router->post('/palettes/close/{id}', [PaletteController::class, 'closePalette']);
 $router->post('/palettes/delete/{id}', [PaletteController::class, 'delete']);
+$router->post('/palettes/force-delete/{id}', [PaletteController::class, 'forceDelete']);
 $router->post('/palettes/print-qrcodes', [PaletteController::class, 'printQrCodes']);
 $router->post('/palettes/reopen/{id}', [PaletteController::class, 'reopenPalette']);
 

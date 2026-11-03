@@ -47,3 +47,6 @@ desktop.ini
 # Photos de profil envoyees par les utilisateurs
 /storage/
 
+
+# Copies JSON des palettes supprimées (données de prod)
+/logs/deleted_palettes/*.json

@@ -82,6 +82,12 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
                         <button type="submit" class="btn btn-sm btn-danger" title="Supprimer la palette"><i class="fas fa-trash-alt"></i> Supprimer</button>
                     </form>
                 <?php endif; ?>
+                <?php $canForceDeletePalette = Auth::hasRole('Administrateur') && isset($packingList) && $packingList->status === 'open'; ?>
+                <?php if ($canForceDeletePalette): ?>
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-1" data-bs-toggle="modal" data-bs-target="#forceDeletePaletteModal" title="Supprimer la palette et tous ses colis (Administrateur)">
+                        <i class="fas fa-dumpster-fire"></i> Supprimer palette complète
+                    </button>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -180,6 +186,29 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
           </div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+
+<!-- Modale de suppression de la palette complète (Administrateur) -->
+<?php if (!empty($canForceDeletePalette)): ?>
+<div class="modal fade" id="forceDeletePaletteModal" tabindex="-1" aria-labelledby="forceDeletePaletteModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/force-delete/<?= $palette->id ?>" method="post">
+            <?= \App\Lib\Csrf::field() ?>
+        <div class="modal-header bg-danger text-white"><h5 class="modal-title" id="forceDeletePaletteModalLabel"><i class="fas fa-exclamation-triangle"></i> Supprimer la palette complète</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <p>Cette action supprime définitivement la palette <strong><?= htmlspecialchars($palette->code) ?></strong> et <strong>tous ses colis</strong> (<?= $palette->getColisCount() ?> colis principaux et leurs colis enfants).</p>
+          <p class="text-muted small mb-3">Une copie des données supprimées est conservée sur le serveur.</p>
+          <label for="force_delete_confirm_code" class="form-label">Pour confirmer, saisissez le code de la palette :</label>
+          <input type="text" class="form-control" id="force_delete_confirm_code" name="confirm_code" autocomplete="off" required
+                 data-expected="<?= htmlspecialchars($palette->code) ?>"
+                 oninput="document.getElementById('forceDeletePaletteSubmit').disabled = (this.value.trim() !== this.dataset.expected);">
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button type="submit" class="btn btn-danger" id="forceDeletePaletteSubmit" disabled><i class="fas fa-trash-alt"></i> Supprimer définitivement</button></div>
       </form>
     </div>
   </div>
@@ -324,7 +353,8 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
                                 <td><?= htmlspecialchars($colis->article_reference ?? '') ?></td>
                                 <td><?= htmlspecialchars($colis->label ?? '') ?></td>
 				<td><?= isset($colis->quantity) ? (float)$colis->quantity : '' ?></td>
-                                <td><?= htmlspecialchars((new DateTime($colis->scan_date_time))->format('d/m/Y H:i')) ?></td>
+                                <?php $scanDt = new DateTime($colis->scan_date_time); ?>
+                                <td data-order="<?= $scanDt->format('Y-m-d H:i:s') ?>"><?= htmlspecialchars($scanDt->format('d/m/Y H:i')) ?></td>
                                 <td>
                                     <?= htmlspecialchars($colis->comment ?? '') ?>
                                     <button type="button" class="btn btn-xs btn-outline-secondary ms-1 py-0 px-1" data-bs-toggle="modal" data-bs-target="#commentModal_<?= $colis->id ?>">
