@@ -116,8 +116,11 @@ class ReceptionController extends BaseController
     }
 
     /**
-     * Scan AJAX d'une palette complète (R5) ; les colis ne se scannent pas en réception.
-     * 200 reçue · 409 doublon · 422 inattendue (enregistrée) · 400 entrée invalide (colis, PL, code inconnu) / réception clôturée.
+     * Scan AJAX d'une palette ou d'un colis.
+     * Palette : sans `mode`, rien n'est enregistré et l'écran demande « complète » ou « vérifier » (result = confirm) ;
+     * mode=complete → palette et colis reçus, mode=verify → palette en vérification, ses colis se scannent un par un.
+     * Colis : accepté seulement sur une palette en vérification dans cette réception.
+     * 200 reçu / confirm · 409 doublon · 422 inattendue (enregistrée) · 400 entrée invalide / réception clôturée.
      */
     public function processScanAjax(Request $request, int $id): Response
     {
@@ -139,20 +142,38 @@ class ReceptionController extends BaseController
         $palette = Palette::findByCode($input);
 
         if ($palette) {
+            $mode = (string)$request->post('mode', '');
+            $info = Reception::getPaletteReceptionInfo($palette->id);
+            $askable = $info['reception_id'] === null || ($info['reception_id'] === $reception->id && $info['nb_missing'] > 0);
+            if ($mode === '' && $askable) {
+                // Aucun enregistrement : l'opérateur choisit « complète » ou « vérifier colis par colis ».
+                return Response::json([
+                    'result' => 'confirm',
+                    'palette_code' => $palette->code,
+                    'nb_colis' => $info['nb_colis'],
+                    'nb_missing' => $info['nb_missing'],
+                    'in_verification' => $info['reception_id'] !== null,
+                    'unexpected' => $palette->packing_list_id !== $reception->packing_list_id,
+                ]);
+            }
             try {
-                $scan = Reception::scanPalette($reception, $palette, $userId);
+                $scan = Reception::scanPalette($reception, $palette, $userId, $mode !== 'verify');
             } catch (\Throwable $e) {
                 error_log("ReceptionController::processScanAjax palette {$input}: " . $e->getMessage());
                 return Response::json(['error' => "Erreur lors de l'enregistrement de la palette."], 500);
             }
+            $verify = $mode === 'verify';
             $messages = [
-                'received'   => "Palette {$palette->code} reçue.",
+                'received'   => $verify ? "Palette {$palette->code} en vérification : scannez ses colis un par un."
+                                        : "Palette {$palette->code} reçue complète.",
+                'completed'  => "Palette {$palette->code} déclarée complète : colis restants reçus.",
                 'duplicate'  => $scan['other_pl_reference']
                     ? "Palette {$palette->code} déjà reçue avec la Packing List {$scan['other_pl_reference']}."
-                    : "Palette {$palette->code} déjà reçue.",
-                'unexpected' => "Palette {$palette->code} n'appartient pas à cette Packing List : enregistrée comme inattendue.",
+                    : ($verify ? "Palette {$palette->code} déjà en vérification : scannez ses colis." : "Palette {$palette->code} déjà reçue."),
+                'unexpected' => "Palette {$palette->code} n'appartient pas à cette Packing List : enregistrée comme inattendue"
+                                . ($verify ? ", en vérification." : "."),
             ];
-            $httpCodes = ['received' => 200, 'duplicate' => 409, 'unexpected' => 422];
+            $httpCodes = ['received' => 200, 'completed' => 200, 'duplicate' => 409, 'unexpected' => 422];
             return Response::json($this->scanPayload($reception, $scan['status'], $messages[$scan['status']]), $httpCodes[$scan['status']]);
         }
 
@@ -165,13 +186,29 @@ class ReceptionController extends BaseController
             return Response::json(['error' => "Palette \"{$input}\" introuvable : vérifiez le code (site, semaine, numéro). Rien n'a été enregistré."], 400);
         }
 
-        // La réception se fait par palette complète (filmée) : un scan de colis est refusé, en indiquant sa palette.
+        // Colis : accepté seulement sur une palette en vérification dans cette réception.
         $parsed = Colis::parseQrPayload($input);
         $packageNumber = trim((string)($parsed['package_number'] ?? '')) ?: $input;
-        $paletteCode = Reception::findPaletteCodeOfColis($packageNumber);
-        return Response::json(['error' => $paletteCode
-            ? "\"{$packageNumber}\" est un colis : la réception se fait par palette complète. Scannez l'étiquette de la palette {$paletteCode}."
-            : "Code \"{$input}\" inconnu : scannez l'étiquette d'une palette. Rien n'a été enregistré."], 400);
+        try {
+            $scan = Reception::scanColis($reception, $packageNumber, $userId);
+        } catch (\Throwable $e) {
+            error_log("ReceptionController::processScanAjax colis {$packageNumber}: " . $e->getMessage());
+            return Response::json(['error' => "Erreur lors de l'enregistrement du colis."], 500);
+        }
+        $pn = $scan['package_number'];
+        $pc = $scan['palette_code'];
+        switch ($scan['status']) {
+            case 'received':
+                return Response::json($this->scanPayload($reception, 'received', "Colis {$pn} reçu (palette {$pc})."));
+            case 'duplicate':
+                return Response::json($this->scanPayload($reception, 'duplicate', "Colis {$pn} déjà reçu."), 409);
+            case 'palette_not_scanned':
+                return Response::json(['error' => "Colis {$pn} : scannez d'abord sa palette {$pc} et choisissez « Vérifier colis par colis ». Rien n'a été enregistré."], 400);
+            case 'other_reception':
+                return Response::json(['error' => "Colis {$pn} : sa palette {$pc} a été reçue avec une autre Packing List. Rien n'a été enregistré."], 400);
+            default:
+                return Response::json(['error' => "Code \"{$input}\" inconnu : ni palette ni colis. Rien n'a été enregistré."], 400);
+        }
     }
 
     /**
@@ -181,11 +218,12 @@ class ReceptionController extends BaseController
     {
         $state = Reception::getState($reception);
         $viewData = ['reception' => $reception, 'state' => $state, 'baseUrl' => BASE_URL];
+        $success = in_array($result, ['received', 'completed'], true);
         return [
-            'success' => $result === 'received',
+            'success' => $success,
             'result' => $result,
             'message' => $message,
-            'error' => $result === 'received' ? null : $message,
+            'error' => $success ? null : $message,
             'counts' => $state['counts'],
             'palettes_html' => $this->renderPartial('receptions/_palettes_table.php', $viewData),
             'unexpected_html' => $this->renderPartial('receptions/_unexpected.php', $viewData),

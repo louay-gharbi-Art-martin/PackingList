@@ -26,7 +26,9 @@
             <td><strong><?= htmlspecialchars($p['code']) ?></strong></td>
             <td class="text-center"><?= $p['nb_colis'] ?></td>
             <td>
-                <?php if ($p['received']): ?>
+                <?php if ($p['mode'] === 'detailed'): ?>
+                    <span class="badge bg-warning text-dark">En vérification <?= $p['nb_received'] ?>/<?= $p['nb_colis'] ?></span>
+                <?php elseif ($p['received']): ?>
                     <span class="badge bg-success">Reçue</span>
                     <?php if ($p['scanned_at']): ?><small class="text-muted"><?= (new DateTime($p['scanned_at']))->format('H:i') ?></small><?php endif; ?>
                 <?php else: ?>
@@ -45,7 +47,7 @@
                         <tbody>
                         <?php foreach ($p['colis'] as $c): ?>
                             <tr>
-                                <td><?= htmlspecialchars($c['package_number']) ?><?= $c['type'] === 'parent' ? ' <span class="badge bg-light text-dark border">groupage</span>' : '' ?></td>
+                                <td><?php if ($p['received']): ?><i class="fas <?= $c['received'] ? 'fa-check text-success' : 'fa-times text-danger' ?> me-1" title="<?= $c['received'] ? 'Reçu' : 'Non scanné' ?>"></i><?php endif; ?><?= htmlspecialchars($c['package_number']) ?><?= $c['type'] === 'parent' ? ' <span class="badge bg-light text-dark border">groupage</span>' : '' ?></td>
                                 <td><?= htmlspecialchars($c['of_number'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($c['article_reference'] ?? '') ?></td>
                                 <td><?= $c['quantity'] !== null ? htmlspecialchars((string)(float)$c['quantity']) : '' ?></td>

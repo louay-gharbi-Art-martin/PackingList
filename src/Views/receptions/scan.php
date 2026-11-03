@@ -75,10 +75,10 @@ $counts = $state['counts'];
         <div class="card-body">
             <form id="receptionScanForm" autocomplete="off">
                 <input type="text" class="form-control form-control-lg" id="receptionScanInput"
-                       placeholder="Scanner l'étiquette d'une palette…" aria-label="Scan palette" autofocus>
+                       placeholder="Scanner une palette ou un colis…" aria-label="Scan palette ou colis" autofocus>
             </form>
             <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 gap-2">
-                <span class="text-muted small"><i class="fas fa-info-circle me-1"></i>Réception par palette complète (filmée) : scannez l'étiquette de chaque palette, tous ses colis sont reçus.</span>
+                <span class="text-muted small"><i class="fas fa-info-circle me-1"></i>Scannez chaque palette, puis confirmez qu'elle est complète ou vérifiez-la en scannant ses colis un par un.</span>
                 <span class="text-muted small" id="lastScanTime"></span>
             </div>
         </div>
@@ -105,6 +105,32 @@ $counts = $state['counts'];
                     <i class="fas fa-lock me-1"></i>Clôturer la réception
                 </button>
             <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<!-- Modale : palette complète ou vérification colis par colis -->
+<div class="modal fade" id="paletteModeModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-pallet me-2"></i>Palette <span class="js-pm-code"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Annuler"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning small d-none js-pm-unexpected">
+                    <i class="fas fa-exclamation-triangle me-1"></i>Cette palette n'appartient pas à cette Packing List : elle sera enregistrée comme inattendue.
+                </div>
+                <p class="fs-5 mb-2 js-pm-question"></p>
+                <p class="text-muted small mb-0 js-pm-detail"></p>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-warning js-pm-verify"><i class="fas fa-search me-1"></i>Vérifier colis par colis</button>
+                    <button type="button" class="btn btn-success js-pm-complete"><i class="fas fa-check me-1"></i>Oui, palette complète</button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -236,18 +262,55 @@ document.addEventListener('DOMContentLoaded', function() {
         }).then(r => r.json().catch(() => ({ error: 'Réponse invalide du serveur (' + r.status + ').' })).then(data => ({ status: r.status, data })));
     }
 
+    // ===== CHOIX PALETTE COMPLÈTE / VÉRIFICATION =====
+    const pmEl = document.getElementById('paletteModeModal');
+    const pmModal = new bootstrap.Modal(pmEl);
+    let pmCode = null;
+    let pmInVerification = false;
+    function askPaletteMode(data) {
+        pmCode = data.palette_code;
+        pmInVerification = !!data.in_verification;
+        pmEl.querySelector('.js-pm-code').textContent = data.palette_code;
+        pmEl.querySelector('.js-pm-unexpected').classList.toggle('d-none', !data.unexpected);
+        if (data.in_verification) {
+            pmEl.querySelector('.js-pm-question').textContent = 'Palette en vérification : déclarer la palette complète ?';
+            pmEl.querySelector('.js-pm-detail').textContent = data.nb_missing + ' colis sur ' + data.nb_colis + ' pas encore scanné(s). « Palette complète » les marque tous reçus.';
+            pmEl.querySelector('.js-pm-verify').textContent = 'Continuer la vérification';
+        } else {
+            pmEl.querySelector('.js-pm-question').textContent = 'Êtes-vous sûr que la palette est complète ?';
+            pmEl.querySelector('.js-pm-detail').textContent = data.nb_colis + ' colis attendus. En cas de doute (film abîmé, palette ouverte…), vérifiez en scannant les colis un par un.';
+            pmEl.querySelector('.js-pm-verify').innerHTML = '<i class="fas fa-search me-1"></i>Vérifier colis par colis';
+        }
+        pmModal.show();
+    }
+    // Volontairement aucun bouton focalisé : le « Entrée » d'un scan suivant ne doit pas valider le choix à la place de l'opérateur.
+    pmEl.addEventListener('hidden.bs.modal', () => { pmCode = null; setTimeout(focusScan, 50); });
+    pmEl.querySelector('.js-pm-complete').addEventListener('click', () => { const c = pmCode; pmModal.hide(); sendScan(c, 'complete'); });
+    pmEl.querySelector('.js-pm-verify').addEventListener('click', () => {
+        const c = pmCode; pmModal.hide();
+        // « Continuer la vérification » : rien à enregistrer, la palette est déjà en vérification
+        if (pmInVerification) { toast('Scannez les colis de la palette ' + c + '.', 'info'); return; }
+        sendScan(c, 'verify');
+    });
+
     // ===== SCAN =====
     let busy = false;
     form.addEventListener('submit', function(e) {
         e.preventDefault();
         const value = input.value.trim();
-        if (!value || busy) return;
+        if (!value) return;
+        sendScan(value, '');
+    });
+
+    function sendScan(value, mode) {
+        if (busy) return;
         busy = true;
         input.disabled = true;
 
-        post(baseUrlR + '/receptions/' + receptionId + '/scan-ajax', { scan_input: value })
+        post(baseUrlR + '/receptions/' + receptionId + '/scan-ajax', { scan_input: value, mode: mode })
             .then(({ status, data }) => {
                 if (status === 403 && data.reload) { toast(data.error, 'error', 5000); setTimeout(() => location.reload(), 1500); return; }
+                if (status === 200 && data.result === 'confirm') { input.value = ''; askPaletteMode(data); return; }
                 applyState(data);
                 if (status === 200) {
                     flash('success');
@@ -266,7 +329,7 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .catch(() => { flash('error'); toast('Erreur réseau : scan non enregistré.', 'error', 5000); })
             .finally(() => { busy = false; input.disabled = false; setTimeout(focusScan, 50); });
-    });
+    }
 
     // ===== CLÔTURE : résumé à jour à l'ouverture =====
     const closeModalEl = document.getElementById('closeReceptionModal');
