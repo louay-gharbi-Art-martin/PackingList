@@ -20,6 +20,18 @@ class OrderBlcController extends BaseController
         Auth::protect();
     }
 
+    /**
+     * Site auquel l'utilisateur est limité (même règle que PackingList::isAccessibleBy) ; null = tous les sites.
+     */
+    private function restrictedSiteId(): ?int
+    {
+        $user = Auth::user();
+        if (!$user || $user->site_id === null || $user->hasRole('Administrateur')) {
+            return null;
+        }
+        return (int)$user->site_id;
+    }
+
     public function index(Request $request): Response
     {
         $this->authorize('order_blc_manage');
@@ -34,6 +46,7 @@ class OrderBlcController extends BaseController
             'week' => 'all',
             'q' => mb_substr(trim((string)$request->get('q', '')), 0, 100),
             'blc_status' => in_array($request->get('blc_status', ''), ['missing', 'filled'], true) ? $request->get('blc_status') : '',
+            'site_id' => $this->restrictedSiteId(),
         ];
         if (preg_match('/^(\d{4})-W(\d{1,2})$/', $weekParam, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
             $monday = (new DateTime())->setISODate((int)$m[1], (int)$m[2]);
@@ -61,7 +74,8 @@ class OrderBlcController extends BaseController
         $this->authorize('order_blc_manage');
         $order = trim((string)$request->post('order_number', ''));
         $blc = trim((string)$request->post('blc_amf', ''));
-        if ($order === '' || !OrderBlc::orderExists($order)) {
+        // Commande d'un autre site : traitée comme introuvable (aucune information divulguée).
+        if ($order === '' || !OrderBlc::orderExists($order, $this->restrictedSiteId())) {
             return Response::json(['error' => "Commande \"{$order}\" introuvable."], 404);
         }
         if (mb_strlen($blc) > OrderBlc::MAX_LENGTH) {

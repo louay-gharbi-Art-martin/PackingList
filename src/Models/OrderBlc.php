@@ -17,13 +17,14 @@ class OrderBlc
     /**
      * Commandes présentes dans les colis, avec leur BLC éventuel, la plus récemment expédiée en premier.
      * @param array $filters date_from, date_to (Y-m-d, date d'expédition de la PL), q (commande, client, code postal ou BLC),
-     *                       blc_status ('' | 'missing' | 'filled')
+     *                       blc_status ('' | 'missing' | 'filled'), site_id (site de la PL ; null = tous les sites)
      */
     public static function getOrders(array $filters = []): array
     {
         $where = ["c.order_number IS NOT NULL", "c.order_number <> ''"];
         $having = [];
         $params = [];
+        if (!empty($filters['site_id'])) { $where[] = "pl.site_id = :site_id"; $params[':site_id'] = (int)$filters['site_id']; }
         if (!empty($filters['date_from'])) { $where[] = "pl.ship_date >= :dfrom"; $params[':dfrom'] = $filters['date_from']; }
         if (!empty($filters['date_to']))   { $where[] = "pl.ship_date <= :dto";   $params[':dto'] = $filters['date_to']; }
         if (($filters['q'] ?? '') !== '') {
@@ -82,10 +83,22 @@ class OrderBlc
         return array_values($weeks);
     }
 
-    public static function orderExists(string $orderNumber): bool
+    /**
+     * La commande existe dans les colis (et, si $siteId est donné, dans une PL de ce site).
+     */
+    public static function orderExists(string $orderNumber, ?int $siteId = null): bool
     {
-        $stmt = getPDO()->prepare("SELECT 1 FROM colis WHERE order_number = :o LIMIT 1");
-        $stmt->execute([':o' => $orderNumber]);
+        if ($siteId === null) {
+            $stmt = getPDO()->prepare("SELECT 1 FROM colis WHERE order_number = :o LIMIT 1");
+            $stmt->execute([':o' => $orderNumber]);
+            return (bool)$stmt->fetchColumn();
+        }
+        $stmt = getPDO()->prepare("SELECT 1 FROM colis c
+                                   LEFT JOIN colis par ON par.id = c.parent_colis_id
+                                   JOIN palettes p ON p.id = COALESCE(c.palette_id, par.palette_id)
+                                   JOIN packing_lists pl ON pl.id = p.packing_list_id
+                                   WHERE c.order_number = :o AND pl.site_id = :site LIMIT 1");
+        $stmt->execute([':o' => $orderNumber, ':site' => $siteId]);
         return (bool)$stmt->fetchColumn();
     }
 
