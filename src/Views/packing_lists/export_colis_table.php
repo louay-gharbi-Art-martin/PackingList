@@ -1,6 +1,6 @@
 <?php
 // src/Views/packing_lists/export_colis_table.php
-// Variables disponibles : $packingList, $colisList, $childrenByParent, $summaryData, $blcMap (N° commande => BLC AMF),
+// Variables disponibles : $packingList, $colisList, $childrenByParent, $summaryData, $blcMap (id colis => BLC AMF),
 //                         $appName, $currentDate, $logoBase64
 // $baseUrl n'est pas utilisé ici car tous les styles sont inline ou dans <style>
 ?>
@@ -139,7 +139,7 @@
                             <td><?= htmlspecialchars($colis->order_number ?? '') ?></td>
                             <td><?= htmlspecialchars($colis->line_number ?? '') ?></td>
                             <td><?= htmlspecialchars($colis->internal_reference ?? '') ?></td>
-                            <td><?= htmlspecialchars($blcMap[(string)$colis->order_number] ?? '') ?></td>
+                            <td><?= htmlspecialchars($blcMap[$colis->id] ?? '') ?></td>
                             <td><?= htmlspecialchars($colis->client_name ?? '') ?></td>
                             <td><?= htmlspecialchars($colis->postal_code ?? '') ?></td>
                             <td><?= htmlspecialchars($colis->article_reference ?? '') ?></td>

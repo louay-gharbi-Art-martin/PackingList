@@ -4,13 +4,20 @@
 namespace App\Controllers;
 
 use App\Lib\Auth;
+use App\Lib\ExportSanitizer;
 use App\Lib\Request;
 use App\Lib\Response;
-use App\Models\OrderBlc;
+use App\Models\ColisBlc;
+use App\Models\Site;
 use DateTime;
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Saisie des BLC AMF par commande (N° CDE AMTD). Permission : order_blc_manage.
+ * Saisie des BLC AMF : on coche des colis (d'un même client + adresse) et on leur attribue un BLC commun.
+ * Chaque utilisateur ne voit que les colis des Packing Lists de son site. Permission : order_blc_manage.
  */
 class OrderBlcController extends BaseController
 {
@@ -20,23 +27,40 @@ class OrderBlcController extends BaseController
         Auth::protect();
     }
 
-    /**
-     * Site auquel l'utilisateur est limité (même règle que PackingList::isAccessibleBy) ; null = tous les sites.
-     */
-    private function restrictedSiteId(): ?int
+    /** Administrateur sans site de rattachement : il choisit le site sur lequel il travaille (?site=). */
+    private function isGlobalAdmin(): bool
     {
-        $user = Auth::user();
-        if (!$user || $user->site_id === null || $user->hasRole('Administrateur')) {
-            return null;
-        }
-        return (int)$user->site_id;
+        return Auth::user()->site_id === null && Auth::hasRole('Administrateur');
+    }
+
+    /** Sites proposés à un administrateur global (sites actifs). */
+    private function adminSites(): array
+    {
+        return Site::getAllActive();
+    }
+
+    /**
+     * Site de travail : celui du compte ; pour un administrateur global, le site demandé (paramètre « site »),
+     * à défaut le premier site proposé. null : compte sans site et non administrateur.
+     */
+    private function workSiteId(Request $request): ?int
+    {
+        if (($own = Auth::user()->site_id) !== null) return (int)$own;
+        if (!$this->isGlobalAdmin()) return null;
+        $ids = array_map(fn($s) => (int)$s->id, $this->adminSites());
+        $wanted = (int)($request->post('site', '') ?: $request->get('site', 0));
+        return in_array($wanted, $ids, true) ? $wanted : ($ids[0] ?? null);
     }
 
     public function index(Request $request): Response
     {
         $this->authorize('order_blc_manage');
-        $weeks = OrderBlc::getShipWeeks();
+        $siteId = $this->workSiteId($request);
+        if ($siteId === null) {
+            return $this->view('order_blc/index.php', ['pageTitle' => 'BLC AMF', 'site' => null]);
+        }
 
+        $weeks = ColisBlc::getShipWeeks($siteId);
         // Semaine d'expédition ISO (?week=2026-W42, "all" = toutes) ; par défaut la plus récente.
         $weekParam = (string)$request->get('week', '');
         if ($weekParam === '' && $weeks) {
@@ -46,7 +70,6 @@ class OrderBlcController extends BaseController
             'week' => 'all',
             'q' => mb_substr(trim((string)$request->get('q', '')), 0, 100),
             'blc_status' => in_array($request->get('blc_status', ''), ['missing', 'filled'], true) ? $request->get('blc_status') : '',
-            'site_id' => $this->restrictedSiteId(),
         ];
         if (preg_match('/^(\d{4})-W(\d{1,2})$/', $weekParam, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
             $monday = (new DateTime())->setISODate((int)$m[1], (int)$m[2]);
@@ -55,44 +78,164 @@ class OrderBlcController extends BaseController
             $filters['date_to'] = $monday->modify('+6 days')->format('Y-m-d');
         }
 
-        $orders = OrderBlc::getOrders($filters);
+        $colis = ColisBlc::getColis($siteId, $filters);
         return $this->view('order_blc/index.php', [
-            'pageTitle' => 'BLC AMF commandes',
-            'orders' => $orders,
+            'pageTitle' => 'BLC AMF',
+            'site' => Site::findById($siteId),
+            'colis' => $colis,
             'filters' => $filters,
             'weeks' => $weeks,
-            'nbMissing' => count(array_filter($orders, fn($o) => $o['blc_amf'] === null)),
+            'nbMissing' => count(array_filter($colis, fn($c) => $c['blc_amf'] === null)),
+            // Administrateur global : sélecteur de site + site propagé dans les liens et les requêtes
+            'adminSites' => $this->isGlobalAdmin() ? $this->adminSites() : [],
+            'siteParam' => $this->isGlobalAdmin() ? $siteId : null,
         ]);
     }
 
     /**
-     * Enregistrement AJAX du BLC d'une commande (vide = retrait).
-     * 200 enregistré/retiré · 409 BLC déjà utilisé par une autre commande · 400 saisie invalide · 404 commande inconnue.
+     * Attribution AJAX d'un BLC commun aux colis cochés.
+     * 200 attribué · 400 saisie invalide · 403 compte sans site · 409 clients mélangés / BLC d'un autre client.
      */
-    public function saveAjax(Request $request): Response
+    public function assignAjax(Request $request): Response
     {
         $this->authorize('order_blc_manage');
-        $order = trim((string)$request->post('order_number', ''));
-        $blc = trim((string)$request->post('blc_amf', ''));
-        // Commande d'un autre site : traitée comme introuvable (aucune information divulguée).
-        if ($order === '' || !OrderBlc::orderExists($order, $this->restrictedSiteId())) {
-            return Response::json(['error' => "Commande \"{$order}\" introuvable."], 404);
+        if (($siteId = $this->workSiteId($request)) === null) {
+            return Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403);
         }
-        if (mb_strlen($blc) > OrderBlc::MAX_LENGTH) {
-            return Response::json(['error' => "BLC AMF trop long (" . OrderBlc::MAX_LENGTH . " caractères max)."], 400);
+        $blc = trim((string)$request->post('blc_amf', ''));
+        if ($blc === '') {
+            return Response::json(['error' => 'Saisissez un N° de BLC.'], 400);
+        }
+        if (!ColisBlc::isValidNumber($blc)) {
+            return Response::json(['error' => "N° de BLC invalide : " . ColisBlc::MAX_LENGTH . " chiffres maximum, sans lettre ni symbole."], 400);
         }
 
-        $result = OrderBlc::save($order, $blc, Auth::id());
-        switch ($result['status']) {
-            case 'saved':
-                return Response::json(['success' => true, 'message' => "Commande {$order} : BLC AMF {$blc} enregistré.", 'blc_amf' => $blc,
-                                       'updated' => (new DateTime())->format('d/m/Y H:i') . ' · ' . (Auth::user()->username ?? '')]);
-            case 'removed':
-                return Response::json(['success' => true, 'message' => "Commande {$order} : BLC AMF retiré.", 'blc_amf' => '', 'updated' => '']);
-            case 'duplicate':
-                return Response::json(['error' => "Le BLC AMF \"{$blc}\" est déjà attribué à la commande {$result['other_order']}."], 409);
-            default:
-                return Response::json(['error' => "Erreur lors de l'enregistrement."], 500);
+        $result = ColisBlc::assign((array)$request->post('colis_ids', []), $blc, $siteId, Auth::id(), $request->post('add_to_existing') === '1');
+        $code = match ($result['status']) { 'ok' => 200, 'invalid' => 400, 'error' => 500, default => 409 };
+        if ($code === 200) {
+            return Response::json(['success' => true, 'message' => $result['message']]);
         }
+        // 'exists' : BLC déjà porté par d'autres colis du site → la page demande confirmation puis renvoie add_to_existing=1
+        return Response::json(['error' => $result['message'], 'confirm_add' => $result['status'] === 'exists'], $code);
+    }
+
+    /** Récapitulatif d'un BLC (?blc=...) : colis, commande, quantités, PL, palettes. */
+    public function detail(Request $request): Response
+    {
+        $this->authorize('order_blc_manage');
+        $detail = $this->blcDetailOrNull($request);
+        if ($detail === null) {
+            return $this->redirect('/commandes-blc');
+        }
+        return $this->view('order_blc/detail.php', ['pageTitle' => 'BLC AMF ' . $detail['blc'],
+            'siteParam' => $this->isGlobalAdmin() ? $this->workSiteId($request) : null] + $detail);
+    }
+
+    public function detailXlsx(Request $request): void
+    {
+        $this->authorize('order_blc_manage');
+        if (($detail = $this->blcDetailOrNull($request)) === null) { $this->redirect('/commandes-blc')->send(); exit; }
+        ['blc' => $blc, 'lines' => $lines, 'summary' => $s] = $detail;
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(mb_substr('BLC ' . preg_replace('#[\\\\/?*\[\]:]#', '_', $blc), 0, 31));
+        $rows = [
+            ['BLC AMF ' . ExportSanitizer::cell($blc)],
+            ['Commande', ExportSanitizer::cell(implode(', ', $s['orders']))],
+            ['Client', ExportSanitizer::cell(implode(', ', $s['clients']))],
+            ['Code postal', ExportSanitizer::cell(implode(', ', $s['postal_codes']))],
+            ['Packing List(s)', ExportSanitizer::cell(implode(', ', $s['pl_references']))],
+            ['Nombre de colis', $s['nb_colis']],
+            ['Quantité totale', $s['total_qty']],
+            [],
+            ['N° commande', 'N° ligne', 'Colis', 'Groupage', 'OF', 'Réf. interne', 'Code article', 'Libellé',
+             'Référencement client', 'Quantité', 'Unité', 'Packing List', 'Palette', 'Expédiée le'],
+        ];
+        $headerRow = count($rows);
+        foreach ($lines as $l) {
+            $rows[] = [ExportSanitizer::cell($l['order_number'] ?? ''), ExportSanitizer::cell((string)($l['line_number'] ?? '')),
+                       ExportSanitizer::cell($l['package_number']), ExportSanitizer::cell($l['groupage_number'] ?? ''),
+                       ExportSanitizer::cell($l['of_number'] ?? ''), ExportSanitizer::cell($l['internal_reference'] ?? ''),
+                       ExportSanitizer::cell($l['article_reference'] ?? ''), ExportSanitizer::cell($l['label'] ?? ''),
+                       ExportSanitizer::cell($l['sku'] ?? ''), is_numeric($l['quantity']) ? (float)$l['quantity'] : '',
+                       ExportSanitizer::cell($l['unit'] ?? ''), ExportSanitizer::cell($l['pl_reference']),
+                       ExportSanitizer::cell($l['palette_code']), $l['ship_date'] ? (new DateTime($l['ship_date']))->format('d/m/Y') : ''];
+        }
+        $sheet->fromArray($rows, null, 'A1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
+        $sheet->getStyle('A2:A7')->getFont()->setBold(true);
+        $sheet->getStyle("A{$headerRow}:N{$headerRow}")->getFont()->setBold(true);
+        $sheet->setAutoFilter("A{$headerRow}:N" . ($headerRow + count($lines)));
+        $sheet->freezePane('A' . ($headerRow + 1));
+        foreach (range('A', 'N') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $this->blcFilename($blc) . '.xlsx"');
+        header('Cache-Control: max-age=0');
+        $writer = new Xlsx($spreadsheet);
+        if (ob_get_length()) ob_end_clean();
+        $writer->save('php://output');
+        exit;
+    }
+
+    public function detailPdf(Request $request): void
+    {
+        $this->authorize('order_blc_manage');
+        if (($detail = $this->blcDetailOrNull($request)) === null) { $this->redirect('/commandes-blc')->send(); exit; }
+        $logoPath = ROOT_PATH . '/logo.jpg';
+        $html = $this->renderPartial('order_blc/detail_pdf.php', $detail + [
+            'site' => Site::findById($this->workSiteId($request)),
+            'appName' => APP_NAME,
+            'currentDate' => (new DateTime())->format('d/m/Y H:i'),
+            'logoBase64' => is_readable($logoPath) ? base64_encode(file_get_contents($logoPath)) : null,
+        ]);
+
+        $options = new Options();
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'landscape');
+        $dompdf->render();
+        $dompdf->getCanvas()->page_text(780, 570, "{PAGE_NUM} / {PAGE_COUNT}", null, 7, [0.4, 0.4, 0.4]);
+
+        if (ob_get_level()) ob_end_clean();
+        $dompdf->stream($this->blcFilename($detail['blc']) . '.pdf', ['Attachment' => true]);
+        exit;
+    }
+
+    /** BLC demandé (?blc=) limité au site de l'utilisateur ; flash + null si introuvable. */
+    private function blcDetailOrNull(Request $request): ?array
+    {
+        $blc = trim((string)$request->get('blc', ''));
+        $siteId = $this->workSiteId($request);
+        $detail = ($blc !== '' && $siteId !== null) ? ColisBlc::getBlcDetail($blc, $siteId) : null;
+        if ($detail === null) {
+            $this->flash(FLASH_ERROR, $siteId === null ? 'Votre compte n\'est rattaché à aucun site.' : "BLC AMF « {$blc} » introuvable sur votre site.");
+        }
+        return $detail;
+    }
+
+    private function blcFilename(string $blc): string
+    {
+        return 'BLC_AMF_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $blc) . '_' . date('Ymd_His');
+    }
+
+    /** Retrait AJAX du BLC des colis cochés. */
+    public function removeAjax(Request $request): Response
+    {
+        $this->authorize('order_blc_manage');
+        if (($siteId = $this->workSiteId($request)) === null) {
+            return Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403);
+        }
+        $removed = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId);
+        if ($removed === false) {
+            return Response::json(['error' => 'Erreur lors du retrait du BLC.'], 500);
+        }
+        return Response::json(['success' => true, 'message' => "BLC retiré de {$removed} colis."]);
     }
 }

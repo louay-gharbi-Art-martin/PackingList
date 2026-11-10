@@ -194,9 +194,13 @@ $router->get('/receptions/client-packing/export/xlsx', [ReceptionController::cla
 $router->get('/receptions/client-packing/export/pdf', [ReceptionController::class, 'exportClientPackingPdf']);
 $router->get('/receptions/{id}/export/xlsx', [ReceptionController::class, 'exportReportXlsx']);
 
-// BLC AMF par commande
+// BLC AMF (saisie par colis)
 $router->get('/commandes-blc', [OrderBlcController::class, 'index']);
-$router->post('/commandes-blc/save', [OrderBlcController::class, 'saveAjax']);
+$router->post('/commandes-blc/assign', [OrderBlcController::class, 'assignAjax']);
+$router->post('/commandes-blc/remove', [OrderBlcController::class, 'removeAjax']);
+$router->get('/commandes-blc/detail', [OrderBlcController::class, 'detail']);           // ?blc=N° de BLC
+$router->get('/commandes-blc/detail/xlsx', [OrderBlcController::class, 'detailXlsx']);
+$router->get('/commandes-blc/detail/pdf', [OrderBlcController::class, 'detailPdf']);
 
 // Palettes client (expédition France -> client)
 $router->get('/client-palettes', [ClientPaletteController::class, 'index']);

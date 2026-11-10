@@ -68,6 +68,15 @@ A appliquer separement en production en suivant la meme procedure.
    - La requete finale liste les palettes restees sans code postal (palettes vides) :
      les supprimer depuis l ecran puis les recreer depuis le colisage client.
 
+8. `2026_11_04_blc_amf.sql` (BLC AMF par colis, remplace le 6)
+   - Cree la table `blc_amf` : un BLC par colis (colis simple ou fils de groupage),
+     une commande peut avoir plusieurs BLC, un BLC peut regrouper plusieurs commandes.
+   - N° de BLC : 6 chiffres maximum, unique tous sites confondus (controle applicatif).
+   - Cree la permission `order_blc_manage` et l attribue au role Administrateur.
+   - `DROP TABLE IF EXISTS order_blc` : l ancienne saisie par commande n est pas reprise.
+   - Les utilisateurs saisissent les BLC sur les colis des PL de leur site ;
+     un administrateur sans site choisit le site sur la page.
+
 ## Sauvegarde prealable
 
 Le dump pre-securisation a ete copie dans

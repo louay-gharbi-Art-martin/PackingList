@@ -12,7 +12,7 @@ use DateTime; // Pour la manipulation des dates
 use App\Models\Palette;
 use App\Models\Site;
 use App\Models\Reception;
-use App\Models\OrderBlc;
+use App\Models\ColisBlc;
 // Pour PhpSpreadsheet (XLSX)
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -618,7 +618,7 @@ class PackingListController extends BaseController
         $sheet->getStyle('A' . $headerRow . ':' . $sheet->getHighestDataColumn() . $headerRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 
-        $blcMap = OrderBlc::getMap(array_map(fn($c) => $c->order_number, $colisList));
+        $blcMap = ColisBlc::getMap(array_map(fn($c) => $c->id, $colisList));
         $currentRow = $headerRow + 1;
         foreach ($colisList as $colis) {
             $paletteCode = $colis->palette_code ?? null;
@@ -649,7 +649,7 @@ class PackingListController extends BaseController
                     ExportSanitizer::cell($colis->order_number ?? ''),
                     ExportSanitizer::cell($colis->line_number ?? ''),
                     ExportSanitizer::cell($colis->internal_reference ?? ''),
-                    ExportSanitizer::cell($blcMap[(string)$colis->order_number] ?? ''),
+                    ExportSanitizer::cell($blcMap[$colis->id] ?? ''),
                     ExportSanitizer::cell($colis->client_name ?? ''),
                     ExportSanitizer::cell($colis->postal_code ?? ''),
                     ExportSanitizer::cell($colis->article_reference ?? ''),
@@ -774,7 +774,7 @@ class PackingListController extends BaseController
             'colisList' => $colisList,
             'childrenByParent' => $childrenByParent,
             'summaryData' => $summaryData,
-            'blcMap' => OrderBlc::getMap(array_map(fn($c) => $c->order_number, $colisList)),
+            'blcMap' => ColisBlc::getMap(array_map(fn($c) => $c->id, $colisList)),
             'appName' => APP_NAME,
             'currentDate' => (new \DateTime())->format('d/m/Y H:i'),
             // Passer baseUrl et appName si votre vue partielle les utilise, sinon pas nécessaire pour Dompdf
