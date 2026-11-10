@@ -235,7 +235,7 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
                         <tr>
                             <td><?= htmlspecialchars($recapLine['sku']) ?></td>
                             <td><?= htmlspecialchars($recapLine['label']) ?></td>
-                            <td class="text-end fw-bold"><?= htmlspecialchars($recapLine['total_quantity']) ?></td>
+                            <td class="text-end fw-bold"><?= htmlspecialchars(rtrim(rtrim(number_format((float)$recapLine['total_quantity'], 3, ',', ' '), '0'), ',')) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
