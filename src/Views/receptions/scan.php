@@ -122,6 +122,7 @@ $counts = $state['counts'];
                     <i class="fas fa-exclamation-triangle me-1"></i>Cette palette n'appartient pas à cette Packing List : elle sera enregistrée comme inattendue.
                 </div>
                 <p class="fs-5 mb-2 js-pm-question"></p>
+                <p class="mb-2 js-pm-ask"></p>
                 <p class="text-muted small mb-0 js-pm-detail"></p>
             </div>
             <div class="modal-footer justify-content-between">
@@ -274,10 +275,15 @@ document.addEventListener('DOMContentLoaded', function() {
         pmEl.querySelector('.js-pm-unexpected').classList.toggle('d-none', !data.unexpected);
         if (data.in_verification) {
             pmEl.querySelector('.js-pm-question').textContent = 'Palette en vérification : déclarer la palette complète ?';
+            pmEl.querySelector('.js-pm-question').classList.remove('fw-bold');
+            pmEl.querySelector('.js-pm-ask').textContent = '';
             pmEl.querySelector('.js-pm-detail').textContent = data.nb_missing + ' colis sur ' + data.nb_colis + ' pas encore scanné(s). « Palette complète » les marque tous reçus.';
             pmEl.querySelector('.js-pm-verify').textContent = 'Continuer la vérification';
         } else {
-            pmEl.querySelector('.js-pm-question').textContent = 'Cette palette contient ' + data.nb_colis + ' colis. Voulez-vous scanner colis par colis, ou la palette est-elle complète ?';
+            // 1re ligne en gras : nombre de colis ; en dessous, la question.
+            pmEl.querySelector('.js-pm-question').textContent = 'Cette palette contient ' + data.nb_colis + ' colis.';
+            pmEl.querySelector('.js-pm-question').classList.add('fw-bold');
+            pmEl.querySelector('.js-pm-ask').textContent = 'Voulez-vous scanner colis par colis, ou la palette est-elle complète ?';
             pmEl.querySelector('.js-pm-detail').textContent = '';
             pmEl.querySelector('.js-pm-verify').innerHTML = '<i class="fas fa-search me-1"></i>Vérifier colis par colis';
         }
