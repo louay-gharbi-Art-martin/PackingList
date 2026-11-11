@@ -277,8 +277,8 @@ document.addEventListener('DOMContentLoaded', function() {
             pmEl.querySelector('.js-pm-detail').textContent = data.nb_missing + ' colis sur ' + data.nb_colis + ' pas encore scanné(s). « Palette complète » les marque tous reçus.';
             pmEl.querySelector('.js-pm-verify').textContent = 'Continuer la vérification';
         } else {
-            pmEl.querySelector('.js-pm-question').textContent = 'Êtes-vous sûr que la palette est complète ?';
-            pmEl.querySelector('.js-pm-detail').textContent = data.nb_colis + ' colis attendus. En cas de doute (film abîmé, palette ouverte…), vérifiez en scannant les colis un par un.';
+            pmEl.querySelector('.js-pm-question').textContent = 'Cette palette contient ' + data.nb_colis + ' colis. Voulez-vous scanner colis par colis, ou la palette est-elle complète ?';
+            pmEl.querySelector('.js-pm-detail').textContent = 'En cas de doute (film abîmé, palette ouverte…), scannez les colis un par un.';
             pmEl.querySelector('.js-pm-verify').innerHTML = '<i class="fas fa-search me-1"></i>Vérifier colis par colis';
         }
         pmModal.show();
