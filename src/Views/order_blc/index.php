@@ -40,7 +40,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     #blcTable a.blc-badge:hover { border-color: #0d6efd; color: #0d6efd; }
     #blcTable .blc-none { color: #adb5bd; font-style: italic; }
     #blcTable td, #blcTable th { vertical-align: middle; }
-    .blc-fab { position: fixed; right: 24px; bottom: 24px; z-index: 1030; display: flex; gap: 6px; } /* sous le fond de la popup (1050) */
+    .blc-fab { display: inline-flex; gap: 4px; vertical-align: middle; } /* dans la ligne du résumé, après « colis sans BLC » */
     .blc-fab .btn { border-radius: 999px; }
     .blc-modal-colis { max-height: 150px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px; }
     .blc-modal-colis span { font-family: var(--bs-font-monospace); font-size: .78rem; background: #f1f3f5; border: 1px solid #dee2e6; border-radius: .25rem; padding: 0 .4rem; }
@@ -91,6 +91,16 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
         <span class="badge bg-dark me-1"><i class="fas fa-industry me-1"></i><?= htmlspecialchars($site->name) ?> (<?= htmlspecialchars($site->code) ?>)</span>
         <strong><?= count($colis) ?></strong> colis · <?= count($orders) ?> commande(s)
         · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> colis sans BLC</span>
+        <?php if ($colis): ?>
+        <!-- Apparaît dès qu'un colis est coché, ouvre la popup de saisie du BLC -->
+        <span class="blc-fab d-none ms-2" id="blcActionBar">
+            <button type="button" class="btn btn-sm btn-primary" id="openBlcModal">
+                <i class="fas fa-tag me-1"></i><strong class="sel-count">0</strong> colis · <span class="sel-dest"></span>
+                <span class="ms-2 ps-2 border-start border-light">Attribuer un BLC</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-light border" id="clearBtn" title="Tout décocher"><i class="fas fa-times"></i></button>
+        </span>
+        <?php endif; ?>
     </div>
     <div class="d-flex align-items-center gap-2">
         <?php if ($colis): ?>
@@ -161,15 +171,6 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
             <?php endforeach; ?>
             </tbody>
         </table>
-    </div>
-
-    <!-- Bouton flottant : apparaît dès qu'un colis est coché, ouvre la popup de saisie du BLC -->
-    <div class="blc-fab d-none" id="blcActionBar">
-        <button type="button" class="btn btn-primary shadow" id="openBlcModal">
-            <i class="fas fa-tag me-1"></i><strong class="sel-count">0</strong> colis · <span class="sel-dest"></span>
-            <span class="ms-2 ps-2 border-start border-light">Attribuer un BLC</span>
-        </button>
-        <button type="button" class="btn btn-light border shadow" id="clearBtn" title="Tout décocher"><i class="fas fa-times"></i></button>
     </div>
 
     <div class="modal fade" id="blcModal" tabindex="-1" aria-labelledby="blcModalTitle" aria-hidden="true">
