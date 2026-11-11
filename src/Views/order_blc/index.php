@@ -64,7 +64,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
             <option value="all" <?= $filters['week'] === 'all' ? 'selected' : '' ?>>Toutes les semaines</option>
             <?php foreach ($weeks as $w): ?>
                 <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>
-                <option value="<?= $val ?>" <?= $filters['week'] === $val ? 'selected' : '' ?>>S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb_pl'] ?> PL · <?= $w['nb_pal'] ?? 0 ?> PAL</option>
+                <option value="<?= $val ?>" <?= $filters['week'] === $val ? 'selected' : '' ?>>S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb_pl'] ?> PL · <?= $w['nb_pal'] ?? 0 ?> palette</option>
             <?php endforeach; ?>
         </select>
     </div>
