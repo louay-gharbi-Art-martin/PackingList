@@ -9,7 +9,7 @@ $canScan = Auth::can('reception_scan');
 <form method="get" action="<?= htmlspecialchars($baseUrl) ?>/receptions" class="row gx-2 gy-2 align-items-end mb-3">
     <div class="col-md-3">
         <label for="reception_status" class="form-label form-label-sm mb-0 small">Statut de réception</label>
-        <select name="reception_status" id="reception_status" class="form-select form-select-sm">
+        <select name="reception_status" id="reception_status" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="">Tous</option>
             <option value="todo" <?= $filters['reception_status'] === 'todo' ? 'selected' : '' ?>>À réceptionner</option>
             <option value="in_progress" <?= $filters['reception_status'] === 'in_progress' ? 'selected' : '' ?>>En cours</option>
@@ -18,7 +18,7 @@ $canScan = Auth::can('reception_scan');
     </div>
     <div class="col-md-3">
         <label for="site_id" class="form-label form-label-sm mb-0 small">Site d'origine</label>
-        <select name="site_id" id="site_id" class="form-select form-select-sm">
+        <select name="site_id" id="site_id" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="">Tous les sites</option>
             <?php foreach ($productionSites as $site): ?>
                 <option value="<?= $site->id ?>" <?= (int)$filters['site_id'] === $site->id ? 'selected' : '' ?>>
@@ -29,7 +29,7 @@ $canScan = Auth::can('reception_scan');
     </div>
     <div class="col-md-3">
         <label for="week" class="form-label form-label-sm mb-0 small">Semaine d'expédition</label>
-        <select name="week" id="week" class="form-select form-select-sm">
+        <select name="week" id="week" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="">90 derniers jours</option>
             <?php foreach ($shipWeeks as $w): ?>
                 <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>

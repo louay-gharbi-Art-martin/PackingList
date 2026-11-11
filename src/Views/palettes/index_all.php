@@ -17,7 +17,7 @@ $currentUserForPaletteFilter = Auth::user(); // Pour déterminer si on affiche l
             <?php if ($currentUserForPaletteFilter && ($currentUserForPaletteFilter->site_id === null || $currentUserForPaletteFilter->hasRole('Administrateur')) && !empty($availableSites)): ?>
             <div class="col-md-3">
                 <label for="filter_site_id_pal_all" class="form-label form-label-sm">Site :</label>
-                <select name="filter_site_id" id="filter_site_id_pal_all" class="form-select form-select-sm">
+                <select name="filter_site_id" id="filter_site_id_pal_all" class="form-select form-select-sm" onchange="this.form.submit();">
                     <option value="">Tous les Sites</option>
                     <?php foreach ($availableSites as $site): ?>
                         <?php if (!$site instanceof SiteModel && is_object($site)) continue; // Vérif simple ?>
@@ -30,7 +30,7 @@ $currentUserForPaletteFilter = Auth::user(); // Pour déterminer si on affiche l
             <?php endif; ?>
             <div class="col-md-3">
                 <label for="filter_palette_status" class="form-label form-label-sm">Statut Palette :</label>
-                <select name="filter_palette_status" id="filter_palette_status" class="form-select form-select-sm">
+                <select name="filter_palette_status" id="filter_palette_status" class="form-select form-select-sm" onchange="this.form.submit();">
                     <option value="">Tous les Statuts</option>
                     <option value="generated" <?= (isset($currentFilterStatus) && $currentFilterStatus === 'generated') ? 'selected' : '' ?>>Générée</option>
                     <option value="open" <?= (isset($currentFilterStatus) && $currentFilterStatus === 'open') ? 'selected' : '' ?>>Ouverte</option>
