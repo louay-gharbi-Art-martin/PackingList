@@ -90,7 +90,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     <div>
         <span class="badge bg-dark me-1"><i class="fas fa-industry me-1"></i><?= htmlspecialchars($site->name) ?> (<?= htmlspecialchars($site->code) ?>)</span>
         <strong><?= count($colis) ?></strong> colis · <?= count($orders) ?> commande(s)
-        · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> sans BLC</span>
+        · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> colis sans BLC</span>
     </div>
     <div class="d-flex align-items-center gap-2">
         <?php if ($colis): ?>
@@ -131,7 +131,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <td colspan="9" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
                         <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><span class="sep">|</span><?= count($o['colis']) ?> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
-                        <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> sans BLC</span><?php endif; ?></span>
+                        <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
                 </tr>
@@ -246,7 +246,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const without = list.filter(r => r.dataset.blc === '').length;
             or.querySelector('.order-blcs').innerHTML = (blcs.length || without ? '<span class="sep">|</span>' : '')
                 + blcs.map(b => blcLink(b, 'me-1')).join('')
-                + (without ? '<span class="badge bg-warning text-dark">' + without + ' sans BLC</span>' : '');
+                + (without ? '<span class="badge bg-warning text-dark">' + without + ' colis sans BLC</span>' : '');
         });
         bar.classList.toggle('d-none', sel.length === 0);
         if (sel.length === 0 && modalEl.classList.contains('show')) modal.hide();
