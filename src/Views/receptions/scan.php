@@ -126,11 +126,12 @@ $counts = $state['counts'];
                 <p class="text-muted small mb-0 js-pm-detail"></p>
             </div>
             <div class="modal-footer justify-content-between">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-warning js-pm-verify"><i class="fas fa-search me-1"></i>Vérifier colis par colis</button>
                     <button type="button" class="btn btn-success js-pm-complete"><i class="fas fa-check me-1"></i>Oui, palette complète</button>
                 </div>
+                <!-- Annuler en dessous des deux choix -->
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
             </div>
         </div>
     </div>
