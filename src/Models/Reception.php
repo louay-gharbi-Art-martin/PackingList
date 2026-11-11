@@ -322,7 +322,7 @@ class Reception
         $stmt->execute([':pl' => $plId]);
         $paletteRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmt = $pdo->prepare("SELECT c.id, c.palette_id, c.package_number, c.type, c.of_number, c.sku, c.article_reference, c.label, c.quantity,
+        $stmt = $pdo->prepare("SELECT c.id, c.palette_id, c.package_number, c.type, c.of_number, c.sku, c.article_reference, c.label, c.quantity, c.client_name,
                                       (c.reception_id IS NOT NULL) AS received
                                FROM colis c JOIN palettes p ON p.id = c.palette_id
                                WHERE p.packing_list_id = :pl AND p.status = 'closed' AND c.parent_colis_id IS NULL

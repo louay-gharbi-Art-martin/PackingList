@@ -43,11 +43,12 @@
                     <span class="text-muted small">Aucun colis.</span>
                 <?php else: ?>
                     <table class="table table-sm mb-0 small">
-                        <thead><tr><th>Colis</th><th>OF</th><th>Article</th><th>Qté</th></tr></thead>
+                        <thead><tr><th>Colis</th><th>Client</th><th>OF</th><th>Article</th><th>Qté</th></tr></thead>
                         <tbody>
                         <?php foreach ($p['colis'] as $c): ?>
                             <tr>
                                 <td><?php if ($p['received']): ?><i class="fas <?= $c['received'] ? 'fa-check text-success' : 'fa-times text-danger' ?> me-1" title="<?= $c['received'] ? 'Reçu' : 'Non scanné' ?>"></i><?php endif; ?><?= htmlspecialchars($c['package_number']) ?><?= $c['type'] === 'parent' ? ' <span class="badge bg-light text-dark border">groupage</span>' : '' ?></td>
+                                <td><?= htmlspecialchars($c['client_name'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($c['of_number'] ?? '') ?></td>
                                 <td><?= htmlspecialchars($c['article_reference'] ?? '') ?></td>
                                 <td><?= $c['quantity'] !== null ? htmlspecialchars((string)(float)$c['quantity']) : '' ?></td>
