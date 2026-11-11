@@ -60,7 +60,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     <?php endif; ?>
     <div class="col-md-<?= $adminSites ? 2 : 3 ?>">
         <label for="week" class="form-label form-label-sm mb-0 small">Semaine d'expédition</label>
-        <select name="week" id="week" class="form-select form-select-sm">
+        <select name="week" id="week" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="all" <?= $filters['week'] === 'all' ? 'selected' : '' ?>>Toutes les semaines</option>
             <?php foreach ($weeks as $w): ?>
                 <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>
@@ -70,7 +70,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     </div>
     <div class="col-md-2">
         <label for="blc_status" class="form-label form-label-sm mb-0 small">BLC AMF</label>
-        <select name="blc_status" id="blc_status" class="form-select form-select-sm">
+        <select name="blc_status" id="blc_status" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="">Tous les colis</option>
             <option value="missing" <?= $filters['blc_status'] === 'missing' ? 'selected' : '' ?>>Sans BLC</option>
             <option value="filled" <?= $filters['blc_status'] === 'filled' ? 'selected' : '' ?>>Avec BLC</option>
