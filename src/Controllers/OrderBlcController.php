@@ -61,10 +61,18 @@ class OrderBlcController extends BaseController
         }
 
         $weeks = ColisBlc::getShipWeeks($siteId);
-        // Semaine d'expédition ISO (?week=2026-W42, "all" = toutes) ; par défaut la plus récente.
+        // Semaine en cours toujours proposée (même sans PL encore), à sa place dans l'ordre décroissant.
+        $now = new DateTime();
+        $currentWeek = ['year' => (int)$now->format('o'), 'week' => (int)$now->format('W'), 'nb_pl' => 0, 'nb_pal' => 0];
+        $weekKey = fn(array $w) => sprintf('%d-W%02d', $w['year'], $w['week']);
+        if (!in_array($weekKey($currentWeek), array_map($weekKey, $weeks), true)) {
+            $weeks[] = $currentWeek;
+            usort($weeks, fn($a, $b) => $weekKey($b) <=> $weekKey($a));
+        }
+        // Semaine d'expédition ISO (?week=2026-W42, "all" = toutes) ; par défaut la semaine en cours.
         $weekParam = (string)$request->get('week', '');
-        if ($weekParam === '' && $weeks) {
-            $weekParam = sprintf('%d-W%02d', $weeks[0]['year'], $weeks[0]['week']);
+        if ($weekParam === '') {
+            $weekParam = $weekKey($currentWeek);
         }
         $filters = [
             'week' => 'all',

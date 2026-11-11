@@ -107,24 +107,26 @@ class ColisBlc
 
     /**
      * Semaines d'expédition (ISO) des PL du site, la plus récente en premier.
-     * @return array [['year' => int, 'week' => int, 'nb_pl' => int], ...]
+     * @return array [['year' => int, 'week' => int, 'nb_pl' => int, 'nb_pal' => int], ...]
      */
     public static function getShipWeeks(int $siteId): array
     {
         try {
-            $stmt = getPDO()->prepare("SELECT ship_date FROM packing_lists WHERE ship_date IS NOT NULL AND site_id = :site");
+            $stmt = getPDO()->prepare("SELECT pl.ship_date, (SELECT COUNT(*) FROM palettes p WHERE p.packing_list_id = pl.id) AS nb_pal
+                                       FROM packing_lists pl WHERE pl.ship_date IS NOT NULL AND pl.site_id = :site");
             $stmt->execute([':site' => $siteId]);
-            $dates = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Erreur ColisBlc::getShipWeeks: " . $e->getMessage());
             return [];
         }
         $weeks = [];
-        foreach ($dates as $date) {
-            $d = new DateTime($date);
+        foreach ($rows as $row) {
+            $d = new DateTime($row['ship_date']);
             $key = $d->format('o-\WW');
-            $weeks[$key] ??= ['year' => (int)$d->format('o'), 'week' => (int)$d->format('W'), 'nb_pl' => 0];
+            $weeks[$key] ??= ['year' => (int)$d->format('o'), 'week' => (int)$d->format('W'), 'nb_pl' => 0, 'nb_pal' => 0];
             $weeks[$key]['nb_pl']++;
+            $weeks[$key]['nb_pal'] += (int)$row['nb_pal'];
         }
         krsort($weeks);
         return array_values($weeks);
