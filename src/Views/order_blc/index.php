@@ -241,7 +241,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const box = or.querySelector('.order-check'); box.checked = n > 0 && n === list.length; box.indeterminate = n > 0 && n < list.length;
             // Résumé de la ligne commande : colis cochés, BLC de la commande, colis sans BLC
             const selBadge = or.querySelector('.sel-badge');
-            selBadge.textContent = n + ' coché(s)'; selBadge.classList.toggle('d-none', n === 0);
+            selBadge.textContent = n + ' colis sélectionné(s)'; selBadge.classList.toggle('d-none', n === 0);
             const blcs = [...new Set(list.map(r => r.dataset.blc).filter(b => b !== ''))];
             const without = list.filter(r => r.dataset.blc === '').length;
             or.querySelector('.order-blcs').innerHTML = (blcs.length || without ? '<span class="sep">|</span>' : '')
