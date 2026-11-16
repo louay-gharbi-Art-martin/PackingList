@@ -9,7 +9,8 @@ use PDOException;
 /**
  * Palette d'expédition client (France) : colis reçus d'une même destination (client + code postal), rassemblés par scan.
  * Cycle : ouverte → clôturée → livrée. Chaque colis garde la trace de sa palette Tunisie et de sa PL d'origine.
- * Depuis le 16/11/2026 les palettes ne sont plus liées à une semaine : code PALC-<CLIENT>-<NNNN>, compteur par client.
+ * Depuis le 16/11/2026 le colisage n'est plus filtré par semaine ; le code garde le format PALC-<CLIENT>-<ANNEE>-S<SS>-<NN>
+ * avec la semaine de création de la palette.
  */
 class ClientPalette
 {
@@ -166,30 +167,29 @@ class ClientPalette
     }
 
     /**
-     * Crée la palette suivante du client pour l'adresse (code postal) : PALC-<CLIENT>-<NNNN>.
-     * Compteur par client (continu entre ses adresses), indépendant des anciens codes avec semaine.
-     * ship_year / ship_week = semaine de création (historique).
+     * Crée la palette suivante du client pour l'adresse (code postal), au format historique
+     * PALC-<CLIENT>-<ANNEE>-S<SS>-<NN> : semaine = semaine ISO de création, compteur par client et par semaine.
      */
     public static function create(string $client, string $postalCode, ?int $userId): ?ClientPalette
     {
         $pdo = getPDO();
-        $slug = self::clientSlug($client);
-        $prefix = 'PALC-' . $slug . '-';
         $now = new \DateTime();
+        $year = (int)$now->format('o');
+        $week = (int)$now->format('W');
+        $prefix = sprintf('PALC-%s-%d-S%02d-', self::clientSlug($client), $year, $week);
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                // Seuls les codes au nouveau format (PALC-SLUG-chiffres) comptent pour le compteur.
-                $stmt = $pdo->prepare("SELECT COALESCE(MAX(number), 0) FROM client_palettes WHERE code REGEXP :re");
-                $stmt->execute([':re' => '^PALC-' . $slug . '-[0-9]+$']);
+                $stmt = $pdo->prepare("SELECT COALESCE(MAX(number), 0) FROM client_palettes WHERE code LIKE :prefix");
+                $stmt->execute([':prefix' => $prefix . '%']);
                 $number = (int)$stmt->fetchColumn() + 1;
 
                 $stmt = $pdo->prepare("INSERT INTO client_palettes (code, client_name, postal_code, ship_year, ship_week, number, status, created_at, created_by_user_id)
                                        VALUES (:code, :client, :cp, :y, :w, :n, 'open', NOW(), :uid)");
-                $stmt->bindValue(':code', $prefix . sprintf('%04d', $number));
+                $stmt->bindValue(':code', $prefix . sprintf('%02d', $number));
                 $stmt->bindValue(':client', $client);
                 $stmt->bindValue(':cp', $postalCode);
-                $stmt->bindValue(':y', (int)$now->format('o'), PDO::PARAM_INT);
-                $stmt->bindValue(':w', (int)$now->format('W'), PDO::PARAM_INT);
+                $stmt->bindValue(':y', $year, PDO::PARAM_INT);
+                $stmt->bindValue(':w', $week, PDO::PARAM_INT);
                 $stmt->bindValue(':n', $number, PDO::PARAM_INT);
                 $stmt->bindValue(':uid', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
                 $stmt->execute();
