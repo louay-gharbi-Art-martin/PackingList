@@ -140,7 +140,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la commande"></td>
                     <td colspan="9" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
-                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><span class="sep">|</span><?= count($o['colis']) ?> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
+                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><?= count($o['colis']) ?> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
                         <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
@@ -148,7 +148,9 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                 <?php foreach ($o['colis'] as $c): ?>
                     <tr class="colis-row<?= $open ? '' : ' collapsed' ?>" data-id="<?= (int)$c['id'] ?>"
                         data-order="<?= htmlspecialchars((string)($c['order_number'] ?? '')) ?>"
-                        data-blc="<?= htmlspecialchars($c['blc_amf'] ?? '') ?>">
+                        data-blc="<?= htmlspecialchars($c['blc_amf'] ?? '') ?>"
+                        data-cp="<?= htmlspecialchars($c['postal_code']) ?>"
+                        data-dcp="<?= htmlspecialchars($c['delivery_postal_code'] ?? '') ?>">
                         <td><input type="checkbox" class="form-check-input colis-check" aria-label="Sélectionner le colis <?= htmlspecialchars($c['package_number']) ?>"></td>
                         <td><strong><?= htmlspecialchars($c['package_number']) ?></strong></td>
                         <td class="small text-muted"><?= htmlspecialchars($c['groupage_number'] ?? '') ?></td>
@@ -160,7 +162,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         <td class="small"><?= htmlspecialchars($c['pl_reference']) ?><br><span class="text-muted"><?= htmlspecialchars($c['palette_code']) ?></span></td>
                         <td class="blc-cell">
                             <?php if ($c['blc_amf'] !== null): ?>
-                                <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($c['blc_amf']) . $siteQs ?>" class="blc-badge" title="Récapitulatif du BLC"><?= htmlspecialchars($c['blc_amf']) ?></a>
+                                <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($c['blc_amf']) . $siteQs ?>" class="blc-badge" title="Récapitulatif du BLC"><?= htmlspecialchars($c['blc_amf']) ?></a><span class="blc-dcp small text-muted ms-1"><?= ($c['delivery_postal_code'] ?? '') !== '' ? 'CP ' . htmlspecialchars($c['delivery_postal_code']) : '' ?></span>
                                 <div class="small text-muted"><?= (new DateTime($c['updated_at']))->format('d/m/Y H:i') ?> · <?= htmlspecialchars($c['updated_by_name'] ?? '') ?></div>
                             <?php else: ?>
                                 <span class="blc-none">Aucun</span>
@@ -188,13 +190,21 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <input type="text" class="form-control form-control-lg" id="blcInput" maxlength="<?= ColisBlc::MAX_LENGTH ?>" autocomplete="off"
                            inputmode="numeric" pattern="[0-9]{1,<?= ColisBlc::MAX_LENGTH ?>}" placeholder="<?= ColisBlc::MAX_LENGTH ?> chiffres max, puis Entrée">
                     <div class="invalid-feedback">Chiffres uniquement (<?= ColisBlc::MAX_LENGTH ?> max) : pas de lettre, d'espace ni de symbole.</div>
+                    <!-- Code postal de livraison : prérempli depuis les colis, à confirmer ou corriger (un seul par BLC) -->
+                    <div class="mt-3 p-2 rounded border bg-light">
+                        <label for="cpInput" class="form-label mb-1"><i class="fas fa-truck me-1"></i><strong>Code postal de livraison</strong> — confirmez ou corrigez</label>
+                        <input type="text" class="form-control form-control-lg" id="cpInput" maxlength="<?= ColisBlc::POSTAL_MAX_LENGTH ?>" autocomplete="off"
+                               style="text-transform: uppercase;" placeholder="Ex. 69100">
+                        <div class="invalid-feedback">Code postal invalide : lettres, chiffres, espace ou tiret, avec au moins un chiffre.</div>
+                        <div class="small mt-1" id="cpHint"></div>
+                    </div>
                     <div class="small mt-2" id="blcMsg"></div>
                 </div>
                 <div class="modal-footer py-2 justify-content-between">
                     <button type="button" class="btn btn-sm btn-outline-danger" id="removeBtn"><i class="fas fa-eraser me-1"></i>Retirer le BLC</button>
                     <div>
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                        <button type="button" class="btn btn-success" id="assignBtn"><i class="fas fa-check me-1"></i>Attribuer</button>
+                        <button type="button" class="btn btn-success" id="assignBtn"><i class="fas fa-check me-1"></i>Confirmer le CP et attribuer</button>
                     </div>
                 </div>
             </div>
@@ -218,8 +228,31 @@ document.addEventListener('DOMContentLoaded', function () {
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     let lastClicked = null;
 
+    const cpInput = document.getElementById('cpInput');
+    const cpHint = document.getElementById('cpHint');
+    const normCp = s => s.trim().replace(/\s+/g, ' ').toUpperCase();
+    const isValidCp = cp => cp.length <= <?= ColisBlc::POSTAL_MAX_LENGTH ?> && /^[A-Z0-9][A-Z0-9 -]*$/.test(cp) && /[0-9]/.test(cp);
+    // Code postal de livraison proposé : celui déjà confirmé sur le BLC des colis, sinon celui des étiquettes s'il est unique
+    function prefillCp() {
+        const sel = selectedRows();
+        const uniq = list => [...new Set(list.filter(v => v !== ''))];
+        const confirmed = uniq(sel.map(r => r.dataset.dcp));
+        const labels = uniq(sel.map(r => r.dataset.cp));
+        const proposed = confirmed.length === 1 ? confirmed[0] : (labels.length === 1 ? labels[0] : '');
+        cpInput.value = proposed;
+        cpInput.classList.toggle('is-invalid', proposed !== '' && !isValidCp(normCp(proposed)));
+        let hint = labels.length === 0 ? 'Aucun code postal sur les étiquettes : saisissez-le.'
+                 : labels.length === 1 ? 'Code postal de l\'étiquette : ' + labels[0]
+                 : '⚠ Plusieurs codes postaux sur les étiquettes (' + labels.join(', ') + ') : saisissez le code de livraison du BLC.';
+        if (confirmed.length === 1) hint += ' · déjà confirmé sur le BLC : ' + confirmed[0];
+        if (proposed !== '' && !isValidCp(normCp(proposed))) hint += ' · ⚠ code étiquette incorrect, corrigez-le.';
+        else if (/^[0-9]{4}$/.test(proposed)) hint += ' · ⚠ 4 chiffres : 0 initial manquant ou adresse à l\'étranger ? Vérifiez.';
+        cpHint.textContent = hint;
+        cpHint.className = 'small mt-1 ' + (hint.includes('⚠') ? 'text-danger fw-semibold' : 'text-muted');
+    }
+
     // Popup de saisie : ouverture depuis le bouton flottant, curseur directement dans le champ BLC
-    document.getElementById('openBlcModal').addEventListener('click', () => { msg.textContent = ''; modal.show(); });
+    document.getElementById('openBlcModal').addEventListener('click', () => { msg.textContent = ''; prefillCp(); modal.show(); });
     modalEl.addEventListener('shown.bs.modal', () => { input.focus(); input.select(); });
     // Message de confirmation affiché après la fermeture de la popup
     const notify = (text, type) => {
@@ -323,6 +356,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 msg.className = 'small mt-2 text-danger fw-semibold';
                 msg.textContent = data.error || 'Erreur.';
+                if (data.field === 'cp') { cpInput.classList.add('is-invalid'); cpInput.focus(); cpInput.select(); }
                 return null;
             })
             .catch(() => { msg.className = 'small mt-2 text-danger fw-semibold'; msg.textContent = 'Erreur réseau : rien n\'a été enregistré.'; return null; })
@@ -330,17 +364,26 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const BLC_RE = /^[0-9]{1,<?= ColisBlc::MAX_LENGTH ?>}$/; // N° de BLC : chiffres uniquement, <?= ColisBlc::MAX_LENGTH ?> max
+    const cpLabel = cp => '<span class="blc-dcp small text-muted ms-1">CP ' + escapeHtml(cp) + '</span>';
     function assign() {
         const blc = input.value.trim();
         if (!blc) { input.focus(); return; }
         if (!BLC_RE.test(blc)) { input.classList.add('is-invalid'); input.focus(); input.select(); return; } // N° de BLC : chiffres uniquement
-        send('/commandes-blc/assign', { blc_amf: blc }).then(sel => {
+        const cp = normCp(cpInput.value);
+        if (!isValidCp(cp)) { cpInput.classList.add('is-invalid'); cpInput.focus(); cpInput.select(); return; } // CP de livraison à confirmer
+        send('/commandes-blc/assign', { blc_amf: blc, delivery_postal_code: cp }).then(sel => {
             if (!sel) return;
             const now = new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
             sel.forEach(r => {
                 r.dataset.blc = blc;
-                r.querySelector('.blc-cell').innerHTML = blcLink(blc, 'fresh') + '<div class="small text-muted">' + now + ' · vous</div>';
+                r.querySelector('.blc-cell').innerHTML = blcLink(blc, 'fresh') + cpLabel(cp) + '<div class="small text-muted">' + now + ' · vous</div>';
                 r.querySelector('.colis-check').checked = false;
+            });
+            // Un seul CP par BLC : les autres colis affichés de ce BLC prennent aussi le code confirmé
+            rows.filter(r => r.dataset.blc === blc).forEach(r => {
+                r.dataset.dcp = cp;
+                const span = r.querySelector('.blc-dcp');
+                if (span) span.textContent = 'CP ' + cp;
             });
             input.value = '';
             refresh();
@@ -349,15 +392,24 @@ document.addEventListener('DOMContentLoaded', function () {
     assignBtn.addEventListener('click', assign);
     // Signalement immédiat d'une lettre, d'un espace ou d'un symbole dans le N° de BLC
     input.addEventListener('input', () => input.classList.toggle('is-invalid', input.value.trim() !== '' && !BLC_RE.test(input.value.trim())));
-    modalEl.addEventListener('hidden.bs.modal', () => input.classList.remove('is-invalid'));
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!assignBtn.disabled) assign(); } });
+    cpInput.addEventListener('input', () => cpInput.classList.toggle('is-invalid', cpInput.value.trim() !== '' && !isValidCp(normCp(cpInput.value))));
+    modalEl.addEventListener('hidden.bs.modal', () => { input.classList.remove('is-invalid'); cpInput.classList.remove('is-invalid'); });
+    // Entrée dans le N° de BLC → passage au code postal à confirmer ; Entrée dans le code postal → attribution
+    input.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const blc = input.value.trim();
+        if (!blc || !BLC_RE.test(blc)) { if (blc) input.classList.add('is-invalid'); return; }
+        cpInput.focus(); cpInput.select();
+    });
+    cpInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!assignBtn.disabled) assign(); } });
 
     removeBtn.addEventListener('click', () => {
         const n = selectedRows().filter(r => r.dataset.blc !== '').length;
         if (!confirm('Retirer le BLC de ' + n + ' colis ?')) return;
         send('/commandes-blc/remove', {}).then(sel => {
             if (!sel) return;
-            sel.forEach(r => { r.dataset.blc = ''; r.querySelector('.blc-cell').innerHTML = '<span class="blc-none">Aucun</span>'; r.querySelector('.colis-check').checked = false; });
+            sel.forEach(r => { r.dataset.blc = ''; r.dataset.dcp = ''; r.querySelector('.blc-cell').innerHTML = '<span class="blc-none">Aucun</span>'; r.querySelector('.colis-check').checked = false; });
             refresh();
         });
     });

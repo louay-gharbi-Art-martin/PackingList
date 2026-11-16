@@ -42,7 +42,8 @@ $list = fn(array $values) => $values ? htmlspecialchars(implode(', ', $values)) 
                 <dl class="row blc-summary mb-0">
                     <dt class="col-sm-3">Commande</dt><dd class="col-sm-9"><strong><?= $list($summary['orders']) ?></strong></dd>
                     <dt class="col-sm-3">Client</dt><dd class="col-sm-9"><?= $list($summary['clients']) ?></dd>
-                    <dt class="col-sm-3">Code postal</dt><dd class="col-sm-9"><?= $list($summary['postal_codes']) ?></dd>
+                    <dt class="col-sm-3">CP de livraison</dt><dd class="col-sm-9"><?= $summary['delivery_postal_codes'] ? '<strong>' . $list($summary['delivery_postal_codes']) . '</strong>' : '<span class="text-muted">non confirmé</span>' ?></dd>
+                    <dt class="col-sm-3">CP (étiquette)</dt><dd class="col-sm-9"><?= $list($summary['postal_codes']) ?></dd>
                     <dt class="col-sm-3">Packing List(s)</dt><dd class="col-sm-9"><?= $list($summary['pl_references']) ?></dd>
                     <dt class="col-sm-3">Palette(s)</dt><dd class="col-sm-9"><?= $list($summary['palette_codes']) ?></dd>
                     <dt class="col-sm-3">Expédiée le</dt><dd class="col-sm-9"><?= $list(array_map($fmtDate, $summary['ship_dates'])) ?></dd>

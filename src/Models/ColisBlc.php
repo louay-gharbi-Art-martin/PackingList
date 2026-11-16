@@ -23,6 +23,25 @@ class ColisBlc
         return preg_match('/^[0-9]{1,' . self::MAX_LENGTH . '}$/', $blc) === 1;
     }
 
+    public const POSTAL_MAX_LENGTH = 20;
+
+    /** Code postal de livraison saisi : majuscules, espaces multiples réduits. */
+    public static function normalizePostalCode(string $cp): string
+    {
+        return strtoupper(preg_replace('/\s+/', ' ', trim($cp)));
+    }
+
+    /**
+     * Code postal de livraison plausible, France ou étranger (69100, B-9260, 4795-545, KT13 8EX) :
+     * lettres, chiffres, espace et tiret, au moins un chiffre. Refuse « . », « - », « xx », « TANGER »…
+     */
+    public static function isValidPostalCode(string $cp): bool
+    {
+        return strlen($cp) <= self::POSTAL_MAX_LENGTH
+            && preg_match('/^[A-Z0-9][A-Z0-9 -]*$/', $cp) === 1
+            && preg_match('/[0-9]/', $cp) === 1;
+    }
+
     // Palette du colis, ou celle de son parent pour un colis fils.
     private const FROM = "FROM colis c
                 LEFT JOIN colis par ON par.id = c.parent_colis_id
@@ -56,7 +75,7 @@ class ColisBlc
                        TRIM(COALESCE(c.client_name, '')) AS client_name, TRIM(COALESCE(c.postal_code, '')) AS postal_code,
                        c.of_number, c.internal_reference, c.article_reference, c.label, c.sku, c.quantity, c.unit,
                        pl.reference AS pl_reference, pl.ship_date, p.code AS palette_code,
-                       cb.blc_amf, cb.updated_at, u.username AS updated_by_name
+                       cb.blc_amf, cb.delivery_postal_code, cb.updated_at, u.username AS updated_by_name
                 " . self::FROM . "
                 LEFT JOIN blc_amf cb ON cb.colis_id = c.id
                 LEFT JOIN users u ON u.id = cb.updated_by_user_id
@@ -92,6 +111,7 @@ class ColisBlc
                 'orders' => $distinct('order_number'),
                 'clients' => $distinct('client_name'),
                 'postal_codes' => $distinct('postal_code'),
+                'delivery_postal_codes' => $distinct('delivery_postal_code'),
                 'nb_colis' => count($lines),
                 'nb_lines' => count(array_unique(array_map(fn($l) => $l['order_number'] . '/' . $l['line_number'], $lines))),
                 'total_qty' => array_sum(array_map(fn($l) => is_numeric($l['quantity']) ? (float)$l['quantity'] : 0, $lines)),
@@ -136,9 +156,10 @@ class ColisBlc
      * Attribue le BLC aux colis donnés (remplace leur BLC éventuel).
      * Le N° est unique tous sites confondus : s'il est déjà porté par d'autres colis de ce site, il faut $addToExisting
      * (ajout confirmé au groupe existant) ; s'il est porté par des colis d'un autre site, c'est toujours refusé.
+     * $deliveryPostalCode : code postal de livraison confirmé, appliqué à TOUT le BLC (un seul code par BLC).
      * @return array ['status' => ok|invalid|exists|duplicate|error, 'message' => string, 'count' => int, 'replaced' => int]
      */
-    public static function assign(array $colisIds, string $blc, int $siteId, ?int $userId, bool $addToExisting = false): array
+    public static function assign(array $colisIds, string $blc, string $deliveryPostalCode, int $siteId, ?int $userId, bool $addToExisting = false): array
     {
         $colisIds = self::cleanIds($colisIds);
         if (!$colisIds) return ['status' => 'invalid', 'message' => 'Aucun colis sélectionné.'];
@@ -153,7 +174,7 @@ class ColisBlc
 
             // Un N° de BLC est unique, tous sites confondus : il ne désigne qu'un seul groupe de colis.
             // FOR UPDATE verrouille aussi l'index du N° : deux saisies simultanées du même N° ne passent pas toutes les deux.
-            $used = $pdo->prepare("SELECT cb.colis_id, TRIM(COALESCE(c.order_number, '')) AS order_number, pl.site_id
+            $used = $pdo->prepare("SELECT cb.colis_id, TRIM(COALESCE(c.order_number, '')) AS order_number, pl.site_id, cb.delivery_postal_code
                                    FROM blc_amf cb
                                    JOIN colis c ON c.id = cb.colis_id
                                    LEFT JOIN colis par ON par.id = c.parent_colis_id
@@ -170,24 +191,32 @@ class ColisBlc
                 if (!$addToExisting) {
                     $pdo->rollBack();
                     $usedOrders = array_values(array_unique(array_filter(array_column($others, 'order_number'), 'strlen')));
+                    $usedCps = array_values(array_unique(array_filter(array_map('strval', array_column($others, 'delivery_postal_code')), 'strlen')));
+                    $cpNote = $usedCps && $usedCps !== [$deliveryPostalCode]
+                        ? "\nCode postal de livraison actuel : " . implode(', ', $usedCps) . " → il deviendra {$deliveryPostalCode} pour tout le BLC." : '';
                     return ['status' => 'exists', 'message' => "Le BLC « {$blc} » existe déjà sur " . count($others) . ' colis'
-                        . ($usedOrders ? ' (commande ' . implode(', ', $usedOrders) . ')' : '') . '.'];
+                        . ($usedOrders ? ' (commande ' . implode(', ', $usedOrders) . ')' : '') . '.' . $cpNote];
                 }
             }
 
             $orders = array_values(array_unique(array_filter(array_map(fn($r) => (string)$r['order_number'], $selected), 'strlen')));
             $replaced = count(array_filter($selected, fn($r) => $r['blc_amf'] !== null && $r['blc_amf'] !== $blc));
-            $stmt = $pdo->prepare("INSERT INTO blc_amf (colis_id, blc_amf, updated_at, updated_by_user_id) VALUES (:c, :b, NOW(), :u)
-                                   ON DUPLICATE KEY UPDATE blc_amf = VALUES(blc_amf), updated_at = NOW(), updated_by_user_id = VALUES(updated_by_user_id)");
+            $stmt = $pdo->prepare("INSERT INTO blc_amf (colis_id, blc_amf, delivery_postal_code, updated_at, updated_by_user_id) VALUES (:c, :b, :cp, NOW(), :u)
+                                   ON DUPLICATE KEY UPDATE blc_amf = VALUES(blc_amf), delivery_postal_code = VALUES(delivery_postal_code),
+                                                           updated_at = NOW(), updated_by_user_id = VALUES(updated_by_user_id)");
             foreach ($colisIds as $id) {
                 $stmt->bindValue(':c', $id, PDO::PARAM_INT);
                 $stmt->bindValue(':b', $blc);
+                $stmt->bindValue(':cp', $deliveryPostalCode);
                 $stmt->bindValue(':u', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
                 $stmt->execute();
             }
+            // Un seul code postal de livraison par BLC : les colis déjà dans ce BLC prennent le code confirmé.
+            $sync = $pdo->prepare("UPDATE blc_amf SET delivery_postal_code = ? WHERE blc_amf = ? AND NOT (delivery_postal_code <=> ?)");
+            $sync->execute([$deliveryPostalCode, $blc, $deliveryPostalCode]);
             $pdo->commit();
             $ordersLabel = count($orders) === 1 ? "de la commande {$orders[0]}" : (count($orders) > 1 ? 'des commandes ' . implode(', ', $orders) : '');
-            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : BLC « {$blc} » attribué"
+            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : BLC « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
                      . ($replaced ? ", dont {$replaced} qui avaient un autre BLC" : '') . '.', 'count' => count($colisIds), 'replaced' => $replaced];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();

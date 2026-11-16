@@ -118,7 +118,17 @@ class OrderBlcController extends BaseController
             return Response::json(['error' => "N° de BLC invalide : " . ColisBlc::MAX_LENGTH . " chiffres maximum, sans lettre ni symbole."], 400);
         }
 
-        $result = ColisBlc::assign((array)$request->post('colis_ids', []), $blc, $siteId, Auth::id(), $request->post('add_to_existing') === '1');
+        // Code postal de livraison confirmé (ou corrigé) dans la popup : obligatoire, un seul par BLC.
+        $deliveryCp = ColisBlc::normalizePostalCode((string)$request->post('delivery_postal_code', ''));
+        if ($deliveryCp === '') {
+            return Response::json(['error' => 'Confirmez le code postal de livraison.', 'field' => 'cp'], 400);
+        }
+        if (!ColisBlc::isValidPostalCode($deliveryCp)) {
+            return Response::json(['error' => "Code postal de livraison invalide : lettres, chiffres, espace ou tiret, au moins un chiffre, "
+                . ColisBlc::POSTAL_MAX_LENGTH . ' caractères maximum.', 'field' => 'cp'], 400);
+        }
+
+        $result = ColisBlc::assign((array)$request->post('colis_ids', []), $blc, $deliveryCp, $siteId, Auth::id(), $request->post('add_to_existing') === '1');
         $code = match ($result['status']) { 'ok' => 200, 'invalid' => 400, 'error' => 500, default => 409 };
         if ($code === 200) {
             return Response::json(['success' => true, 'message' => $result['message']]);
@@ -152,7 +162,8 @@ class OrderBlcController extends BaseController
             ['BLC AMF ' . ExportSanitizer::cell($blc)],
             ['Commande', ExportSanitizer::cell(implode(', ', $s['orders']))],
             ['Client', ExportSanitizer::cell(implode(', ', $s['clients']))],
-            ['Code postal', ExportSanitizer::cell(implode(', ', $s['postal_codes']))],
+            ['Code postal de livraison', ExportSanitizer::cell(implode(', ', $s['delivery_postal_codes']) ?: 'non confirmé')],
+            ['Code postal (étiquette)', ExportSanitizer::cell(implode(', ', $s['postal_codes']))],
             ['Packing List(s)', ExportSanitizer::cell(implode(', ', $s['pl_references']))],
             ['Nombre de colis', $s['nb_colis']],
             ['Quantité totale', $s['total_qty']],
@@ -172,7 +183,7 @@ class OrderBlcController extends BaseController
         }
         $sheet->fromArray($rows, null, 'A1');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
-        $sheet->getStyle('A2:A7')->getFont()->setBold(true);
+        $sheet->getStyle('A2:A8')->getFont()->setBold(true);
         $sheet->getStyle("A{$headerRow}:N{$headerRow}")->getFont()->setBold(true);
         $sheet->setAutoFilter("A{$headerRow}:N" . ($headerRow + count($lines)));
         $sheet->freezePane('A' . ($headerRow + 1));

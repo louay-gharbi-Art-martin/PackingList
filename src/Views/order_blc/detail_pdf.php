@@ -40,7 +40,8 @@ $join = fn(array $v) => htmlspecialchars($v ? implode(', ', $v) : '—');
             <td class="k">Nombre de colis</td><td><strong><?= (int)$summary['nb_colis'] ?></strong></td></tr>
         <tr><td class="k">Client</td><td><?= $join($summary['clients']) ?></td>
             <td class="k">Lignes de commande</td><td><?= (int)$summary['nb_lines'] ?></td></tr>
-        <tr><td class="k">Code postal</td><td><?= $join($summary['postal_codes']) ?></td>
+        <tr><td class="k">CP de livraison</td><td><strong><?= $summary['delivery_postal_codes'] ? $join($summary['delivery_postal_codes']) : 'non confirmé' ?></strong>
+                <?php if ($summary['delivery_postal_codes'] !== $summary['postal_codes']): ?><br><span style="color: #666;">étiquette : <?= $join($summary['postal_codes']) ?></span><?php endif; ?></td>
             <td class="k">Quantité totale</td><td><strong><?= $fmtQty($summary['total_qty']) ?></strong></td></tr>
         <tr><td class="k">Packing List(s)</td><td><?= $join($summary['pl_references']) ?></td>
             <td class="k">Expédiée le</td><td><?= $join(array_map($fmtDate, $summary['ship_dates'])) ?></td></tr>
