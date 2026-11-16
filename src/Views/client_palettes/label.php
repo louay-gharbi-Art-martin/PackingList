@@ -46,7 +46,7 @@ $nameLen = mb_strlen($palette->client_name);
         </div>
         <div class="client" style="font-size: <?= $nameLen > 28 ? 12 : ($nameLen > 14 ? 16 : 26) ?>pt;"><?= htmlspecialchars($palette->client_name) ?></div>
         <div class="cp">Code postal : <strong><?= htmlspecialchars($palette->postal_code !== '' ? $palette->postal_code : '—') ?></strong></div>
-        <div class="week">Semaine S<?= sprintf('%02d', $palette->ship_week) ?> <?= $palette->ship_year ?> — palette n° <?= sprintf('%02d', $palette->number) ?></div>
+        <div class="week">Palette n° <?= sprintf('%02d', $palette->number) ?> — <?= (new DateTime($palette->closed_at ?? $palette->created_at))->format('d/m/Y') ?></div>
         <img class="qr" src="<?= $qrDataUri ?>" alt="QR <?= htmlspecialchars($palette->code) ?>">
         <div class="code"><?= htmlspecialchars($palette->code) ?></div>
     </div>

@@ -25,7 +25,7 @@ $nbMissingColisOfMissingPalettes = array_sum(array_map(fn($mp) => $mp['nb_colis'
             <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/scan/<?= $reception->id ?>" class="btn btn-sm btn-warning"><i class="fas fa-qrcode me-1"></i>Reprendre le scan</a>
         <?php endif; ?>
         <?php if ($reception->isClosed() && $packingList): ?>
-            <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/client-packing?week=<?= (new DateTime($packingList->ship_date))->format('o-\WW') ?>" class="btn btn-sm btn-primary">
+            <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/client-packing" class="btn btn-sm btn-primary">
                 <i class="fas fa-boxes me-1"></i>Colisage client S<?= (new DateTime($packingList->ship_date))->format('W') ?>
             </a>
         <?php endif; ?>

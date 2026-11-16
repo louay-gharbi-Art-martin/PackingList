@@ -27,9 +27,9 @@ $totalQty = array_sum(array_map(fn($l) => $l['quantity'] ?? 0, $lines));
         <?php endif; ?>
         <h1>Liste de colisage — palette <?= htmlspecialchars($palette->code) ?></h1>
         <p><strong>Client :</strong> <?= htmlspecialchars($palette->client_name) ?>
-           · <strong>Code postal :</strong> <?= htmlspecialchars($palette->postal_code) ?>
-           · <strong>Semaine d'expédition Tunisie :</strong> S<?= sprintf('%02d', $palette->ship_week) ?> <?= $palette->ship_year ?></p>
-        <p><strong>Statut :</strong> <?= $palette->isClosed() ? 'Clôturée le ' . (new DateTime($palette->closed_at))->format('d/m/Y H:i') : 'Ouverte (provisoire)' ?>
+           · <strong>Code postal :</strong> <?= htmlspecialchars($palette->postal_code) ?></p>
+        <p><strong>Statut :</strong> <?= $palette->isDelivered() ? 'Livrée le ' . (new DateTime($palette->delivered_at))->format('d/m/Y H:i')
+                                       : ($palette->isClosed() ? 'Clôturée le ' . (new DateTime($palette->closed_at))->format('d/m/Y H:i') : 'Ouverte (provisoire)') ?>
            · <strong>Date d'édition :</strong> <?= htmlspecialchars($currentDate) ?></p>
     </div>
     <table>

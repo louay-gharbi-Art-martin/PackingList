@@ -1,12 +1,12 @@
 <?php
 // src/Views/receptions/export_client_packing.php — HTML converti en PDF par Dompdf (une page par client)
-// Variables disponibles : $year, $week, $monday, $sunday, $clients, $appName, $currentDate, $logoBase64
+// Variables disponibles : $clients (colis reçus non livrés par destination), $appName, $currentDate, $logoBase64
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Colisage client S<?= sprintf('%02d', $week) ?> <?= $year ?></title>
+    <title>Colisage client — colis non livrés</title>
     <style>
         body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 9pt; margin: 0; }
         .header-info { text-align: center; margin-bottom: 10px; border-bottom: 1px solid #ccc; padding-bottom: 8px; }
@@ -30,14 +30,13 @@
                 <img src="data:image/jpeg;base64,<?= $logoBase64 ?>" alt="Logo" style="height:36px;" />
             <?php endif; ?>
             <h1>Liste de colisage — <?= htmlspecialchars($client) ?></h1>
-            <p><strong>Semaine d'expédition :</strong> S<?= sprintf('%02d', $week) ?> <?= $year ?>
-               (du <?= $monday->format('d/m/Y') ?> au <?= $sunday->format('d/m/Y') ?>)</p>
+            <p><strong>Colis reçus non livrés</strong> (toutes semaines d'expédition)</p>
             <p><strong>Date d'édition :</strong> <?= htmlspecialchars($currentDate) ?></p>
         </div>
         <table>
             <thead>
                 <tr><th>N° commande</th><th>Ligne</th><th>Colis</th><th>Groupage</th><th>OF</th><th>Réf. interne</th><th>Code article</th>
-                    <th>Libellé</th><th>Réf. client</th><th>Qté</th><th>Unité</th><th>Code postal</th><th>Palette</th><th>Packing List</th></tr>
+                    <th>Libellé</th><th>Réf. client</th><th>Qté</th><th>Unité</th><th>Code postal</th><th>Palette</th><th>Packing List</th><th>Palette client</th></tr>
             </thead>
             <tbody>
             <?php foreach ($lines as $l): ?>
@@ -56,6 +55,7 @@
                     <td><?= htmlspecialchars($l['postal_code'] ?? '') ?></td>
                     <td><?= htmlspecialchars($l['palette_code']) ?></td>
                     <td><?= htmlspecialchars($l['pl_reference']) ?></td>
+                    <td><?= $l['cp_id'] === null ? 'À placer' : htmlspecialchars($l['cp_code']) . ($l['cp_status'] === 'closed' ? ' (clôturée)' : ' (ouverte)') ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

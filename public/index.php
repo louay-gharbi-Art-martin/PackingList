@@ -210,6 +210,8 @@ $router->post('/client-palettes/{id}/scan-ajax', [ClientPaletteController::class
 $router->post('/client-palettes/{id}/remove/{lineId}', [ClientPaletteController::class, 'removeLine']);
 $router->post('/client-palettes/{id}/close', [ClientPaletteController::class, 'close']);
 $router->post('/client-palettes/{id}/reopen', [ClientPaletteController::class, 'reopen']);
+$router->post('/client-palettes/{id}/deliver', [ClientPaletteController::class, 'deliver']);
+$router->post('/client-palettes/{id}/undeliver', [ClientPaletteController::class, 'undeliver']);
 $router->post('/client-palettes/{id}/delete', [ClientPaletteController::class, 'delete']);
 $router->get('/client-palettes/{id}/export/xlsx', [ClientPaletteController::class, 'exportXlsx']);
 $router->get('/client-palettes/{id}/export/pdf', [ClientPaletteController::class, 'exportPdf']);

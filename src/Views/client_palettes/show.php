@@ -3,7 +3,7 @@
 // Variables attendues: $palette, $lines, $progress, $canScan, $baseUrl
 use App\Lib\Auth;
 
-$manageUrl = $baseUrl . '/client-palettes?week=' . urlencode($palette->weekParam()) . '&client=' . urlencode($palette->destinationKey());
+$manageUrl = $baseUrl . '/client-palettes?client=' . urlencode($palette->destinationKey());
 ?>
 <style>
     .cp-container { max-width: 1100px; margin: auto; }
@@ -37,7 +37,9 @@ $manageUrl = $baseUrl . '/client-palettes?week=' . urlencode($palette->weekParam
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h5 class="mb-1"><i class="fas fa-pallet me-2"></i><?= htmlspecialchars($palette->code) ?>
-                    <?php if ($palette->isClosed()): ?>
+                    <?php if ($palette->isDelivered()): ?>
+                        <span class="badge bg-primary align-middle">Livrée</span>
+                    <?php elseif ($palette->isClosed()): ?>
                         <span class="badge bg-success align-middle">Clôturée</span>
                     <?php else: ?>
                         <span class="badge bg-warning text-dark align-middle">Ouverte</span>
@@ -46,9 +48,11 @@ $manageUrl = $baseUrl . '/client-palettes?week=' . urlencode($palette->weekParam
                 <div class="text-muted small">
                     Client : <strong><?= htmlspecialchars($palette->client_name) ?></strong>
                     · Code postal : <strong><?= htmlspecialchars($palette->postal_code !== '' ? $palette->postal_code : 'non renseigné') ?></strong>
-                    · Semaine d'expédition Tunisie S<?= sprintf('%02d', $palette->ship_week) ?> <?= $palette->ship_year ?>
                     <?php if ($palette->isClosed() && $palette->closed_at): ?>
                         · Clôturée le <?= (new DateTime($palette->closed_at))->format('d/m/Y H:i') ?> <?= $palette->closedByName ? 'par ' . htmlspecialchars($palette->closedByName) : '' ?>
+                    <?php endif; ?>
+                    <?php if ($palette->isDelivered()): ?>
+                        · <strong>Livrée le <?= (new DateTime($palette->delivered_at))->format('d/m/Y H:i') ?></strong> <?= $palette->deliveredByName ? 'par ' . htmlspecialchars($palette->deliveredByName) : '' ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -72,7 +76,16 @@ $manageUrl = $baseUrl . '/client-palettes?week=' . urlencode($palette->weekParam
                     <?= \App\Lib\Csrf::field() ?>
                     <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-lock me-1"></i>Clôturer la palette</button>
                 </form>
+            <?php elseif ($palette->isDelivered() && Auth::can('reception_close')): ?>
+                <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $palette->id ?>/undeliver" onsubmit="return confirm('Annuler la livraison de la palette <?= htmlspecialchars($palette->code, ENT_QUOTES) ?> ? Ses colis reviendront dans le colisage client.');">
+                    <?= \App\Lib\Csrf::field() ?>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="fas fa-undo me-1"></i>Annuler la livraison</button>
+                </form>
             <?php elseif ($palette->isClosed() && Auth::can('reception_close')): ?>
+                <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $palette->id ?>/deliver" onsubmit="return confirm('Marquer la palette <?= htmlspecialchars($palette->code, ENT_QUOTES) ?> comme livrée ? Ses <?= (int)$palette->nbColis ?> colis sortiront du colisage client.');">
+                    <?= \App\Lib\Csrf::field() ?>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-truck me-1"></i>Marquer livrée</button>
+                </form>
                 <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $palette->id ?>/reopen" onsubmit="return confirm('Rouvrir la palette <?= htmlspecialchars($palette->code, ENT_QUOTES) ?> ?');">
                     <?= \App\Lib\Csrf::field() ?>
                     <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-lock-open me-1"></i>Rouvrir</button>
@@ -95,7 +108,7 @@ $manageUrl = $baseUrl . '/client-palettes?week=' . urlencode($palette->weekParam
                            placeholder="Scanner un colis de <?= htmlspecialchars($palette->destinationKey()) ?>…" aria-label="Scan colis" autofocus>
                 </form>
                 <div class="d-flex justify-content-between mt-2">
-                    <span class="text-muted small"><i class="fas fa-info-circle me-1"></i>Seuls les colis reçus cette semaine pour ce client et ce code postal sont acceptés. Groupages : scannez les colis enfants.</span>
+                    <span class="text-muted small"><i class="fas fa-info-circle me-1"></i>Seuls les colis reçus et non livrés pour ce client et ce code postal sont acceptés. Groupages : scannez les colis enfants.</span>
                     <span class="text-muted small" id="lastScanTime"></span>
                 </div>
             </div>

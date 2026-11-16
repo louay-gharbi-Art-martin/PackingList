@@ -431,30 +431,6 @@ class Reception
     }
 
     /**
-     * Semaines d'expédition (ISO) ayant au moins une réception, la plus récente en premier.
-     * @return array [['year' => int, 'week' => int, 'nb_closed' => int], ...]
-     */
-    public static function getWeeksWithReceptions(): array
-    {
-        try {
-            $rows = getPDO()->query("SELECT pl.ship_date, r.status FROM receptions r
-                                     JOIN packing_lists pl ON pl.id = r.packing_list_id")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            error_log("Erreur Reception::getWeeksWithReceptions: " . $e->getMessage());
-            return [];
-        }
-        $weeks = [];
-        foreach ($rows as $row) {
-            $d = new DateTime($row['ship_date']);
-            $key = $d->format('o-\WW');
-            $weeks[$key] ??= ['year' => (int)$d->format('o'), 'week' => (int)$d->format('W'), 'nb_closed' => 0];
-            if ($row['status'] === 'closed') $weeks[$key]['nb_closed']++;
-        }
-        krsort($weeks);
-        return array_values($weeks);
-    }
-
-    /**
      * Destination de livraison = client + code postal (un même client peut avoir plusieurs adresses).
      * Sert de clé de regroupement du colisage client et d'identifiant dans les URL (?client=).
      */
@@ -464,91 +440,90 @@ class Reception
     }
 
     /**
-     * Colisage client d'une semaine d'expédition (ISO) : colis reçus des réceptions CLÔTURÉES de la semaine,
-     * tous sites confondus, groupages décomposés en colis enfants, regroupés par destination (client + code postal).
-     * Colis reçu = colis marqué reçu (palette déclarée complète, ou colis scanné sur une palette en vérification).
-     * Les colis manquants et les inattendus (rattachés à une autre PL) sont exclus.
+     * Colisage client : colis reçus des réceptions CLÔTURÉES (toutes semaines, tous sites) et pas encore livrés,
+     * groupages décomposés en colis enfants, regroupés par destination (client + code postal).
+     * Colis reçu = colis de premier niveau marqué reçu dans la réception de sa propre PL (les inattendus sont exclus).
+     * Non livré = pas sur une palette client, ou sur une palette client ouverte / clôturée non livrée.
      *
-     * @return array ['monday', 'sunday', 'packing_lists' => état de réception des PL de la semaine,
-     *                'clients' => [destinationKey => [lignes...]]] (triés par client puis code postal)
+     * @param array $filters 'client' + 'postal_code' (une destination) ; 'package' (colis ou groupage scanné, toutes destinations)
+     * @return array ['clients' => [destinationKey => [lignes...]]] (triés par client puis code postal ;
+     *               chaque ligne porte cp_id / cp_code / cp_status de sa palette client éventuelle)
      */
-    public static function getClientPackingForWeek(int $year, int $week): array
+    public static function getClientPackingOpen(array $filters = []): array
     {
-        $monday = (new DateTime())->setISODate($year, $week)->setTime(0, 0);
-        $sunday = (clone $monday)->modify('+6 days');
-        $packingLists = self::getEligiblePackingLists(['date_from' => $monday->format('Y-m-d'), 'date_to' => $sunday->format('Y-m-d')]);
-
-        // Colis de premier niveau reçus, avec leur contexte (PL, palette).
-        $received = [];
-        foreach ($packingLists as $pl) {
-            if ($pl['reception_status'] !== 'closed') continue;
-            $reception = self::findById((int)$pl['reception_id']);
-            if (!$reception) continue;
-            foreach (self::getState($reception)['palettes'] as $p) {
-                if (!$p['received']) continue;
-                foreach ($p['colis'] as $c) {
-                    if (!$c['received']) continue;
-                    $received[(int)$c['id']] = [
-                        'pl_reference' => $pl['reference'],
-                        'site_code' => $pl['site_code'],
-                        'palette_code' => $p['code'],
-                    ];
-                }
-            }
+        $where = ["top.parent_colis_id IS NULL",
+                  "NOT EXISTS (SELECT 1 FROM colis ch WHERE ch.parent_colis_id = c.id)", // groupage remplacé par ses enfants
+                  "cp.delivered_at IS NULL"];
+        $params = [];
+        if (isset($filters['client'])) {
+            $where[] = "COALESCE(NULLIF(TRIM(c.client_name), ''), '(Sans client)') = :client AND TRIM(COALESCE(c.postal_code, '')) = :cp";
+            $params[':client'] = (string)$filters['client'];
+            $params[':cp'] = (string)($filters['postal_code'] ?? '');
+        }
+        if (isset($filters['package'])) {
+            $where[] = "(c.package_number = :pkg1 OR par.package_number = :pkg2)";
+            $params[':pkg1'] = (string)$filters['package'];
+            $params[':pkg2'] = (string)$filters['package'];
+        }
+        $sql = "SELECT c.id, c.package_number, c.client_name, c.postal_code, c.of_number, c.order_number, c.line_number,
+                       c.internal_reference, c.article_reference, c.label, c.sku, c.quantity, c.unit,
+                       par.package_number AS parent_package_number,
+                       p.code AS palette_code, pl.reference AS pl_reference, s.code AS site_code, r.closed_at AS reception_closed_at,
+                       cp.id AS cp_id, cp.code AS cp_code, cp.status AS cp_status
+                FROM colis c
+                LEFT JOIN colis par ON par.id = c.parent_colis_id
+                JOIN colis top ON top.id = COALESCE(c.parent_colis_id, c.id)
+                JOIN palettes p ON p.id = top.palette_id
+                JOIN packing_lists pl ON pl.id = p.packing_list_id
+                JOIN receptions r ON r.id = top.reception_id AND r.status = 'closed' AND r.packing_list_id = pl.id
+                LEFT JOIN sites s ON s.id = pl.site_id
+                LEFT JOIN client_palette_colis cpc ON cpc.colis_id = c.id
+                LEFT JOIN client_palettes cp ON cp.id = cpc.client_palette_id
+                WHERE " . implode(' AND ', $where);
+        try {
+            $stmt = getPDO()->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Erreur Reception::getClientPackingOpen: " . $e->getMessage());
+            $rows = [];
         }
 
         $clients = [];
-        if ($received) {
-            $ids = array_keys($received);
-            $in = implode(',', array_fill(0, count($ids), '?'));
-            try {
-                $stmt = getPDO()->prepare("SELECT c.*, par.package_number AS parent_package_number
-                                           FROM colis c LEFT JOIN colis par ON par.id = c.parent_colis_id
-                                           WHERE c.id IN ($in) OR c.parent_colis_id IN ($in)");
-                $stmt->execute(array_merge($ids, $ids));
-                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            } catch (PDOException $e) {
-                error_log("Erreur Reception::getClientPackingForWeek {$year}-W{$week}: " . $e->getMessage());
-                $rows = [];
-            }
-
-            $parentsWithChildren = [];
-            foreach ($rows as $row) {
-                if ($row['parent_colis_id'] !== null) $parentsWithChildren[(int)$row['parent_colis_id']] = true;
-            }
-            foreach ($rows as $row) {
-                $id = (int)$row['id'];
-                // Décomposition : un groupage est remplacé par ses enfants.
-                if (isset($parentsWithChildren[$id])) continue;
-                $topId = $row['parent_colis_id'] !== null ? (int)$row['parent_colis_id'] : $id;
-                if (!isset($received[$topId])) continue;
-                $clientName = trim((string)($row['client_name'] ?? '')) ?: '(Sans client)';
-                $postalCode = trim((string)($row['postal_code'] ?? ''));
-                $clients[self::destinationKey($clientName, $postalCode)][] = $received[$topId] + [
-                    'client_name' => $clientName,
-                    'colis_id' => $id,
-                    'package_number' => $row['package_number'],
-                    'groupage_number' => $row['parent_package_number'],
-                    'of_number' => $row['of_number'],
-                    'order_number' => $row['order_number'],
-                    'line_number' => $row['line_number'],
-                    'internal_reference' => $row['internal_reference'],
-                    'article_reference' => $row['article_reference'],
-                    'label' => $row['label'],
-                    'sku' => $row['sku'],
-                    'quantity' => $row['quantity'] !== null ? (float)$row['quantity'] : null,
-                    'unit' => $row['unit'],
-                    'postal_code' => $postalCode,
-                ];
-            }
-            ksort($clients, SORT_NATURAL | SORT_FLAG_CASE);
-            foreach ($clients as &$lines) {
-                usort($lines, fn($a, $b) => [(string)$a['order_number'], (string)$a['line_number'], $a['package_number']]
-                                       <=> [(string)$b['order_number'], (string)$b['line_number'], $b['package_number']]);
-            }
-            unset($lines);
+        foreach ($rows as $row) {
+            $clientName = trim((string)($row['client_name'] ?? '')) ?: '(Sans client)';
+            $postalCode = trim((string)($row['postal_code'] ?? ''));
+            $clients[self::destinationKey($clientName, $postalCode)][] = [
+                'pl_reference' => $row['pl_reference'],
+                'site_code' => $row['site_code'],
+                'palette_code' => $row['palette_code'],
+                'reception_closed_at' => $row['reception_closed_at'],
+                'client_name' => $clientName,
+                'colis_id' => (int)$row['id'],
+                'package_number' => $row['package_number'],
+                'groupage_number' => $row['parent_package_number'],
+                'of_number' => $row['of_number'],
+                'order_number' => $row['order_number'],
+                'line_number' => $row['line_number'],
+                'internal_reference' => $row['internal_reference'],
+                'article_reference' => $row['article_reference'],
+                'label' => $row['label'],
+                'sku' => $row['sku'],
+                'quantity' => $row['quantity'] !== null ? (float)$row['quantity'] : null,
+                'unit' => $row['unit'],
+                'postal_code' => $postalCode,
+                'cp_id' => $row['cp_id'] !== null ? (int)$row['cp_id'] : null,
+                'cp_code' => $row['cp_code'],
+                'cp_status' => $row['cp_status'],
+            ];
         }
+        ksort($clients, SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($clients as &$lines) {
+            usort($lines, fn($a, $b) => [(string)$a['order_number'], (string)$a['line_number'], $a['package_number']]
+                                   <=> [(string)$b['order_number'], (string)$b['line_number'], $b['package_number']]);
+        }
+        unset($lines);
 
-        return ['monday' => $monday, 'sunday' => $sunday, 'packing_lists' => $packingLists, 'clients' => $clients];
+        return ['clients' => $clients];
     }
 }

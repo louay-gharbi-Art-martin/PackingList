@@ -1,39 +1,34 @@
 <?php
 // src/Views/receptions/client_packing.php
-// Variables attendues: $year, $week, $weekParam, $weeks, $data (cf. Reception::getClientPackingForWeek), $selectedClient, $baseUrl,
-//                      $placed (cf. ClientPalette::getPlacedMap), $clientPalettes (ClientPalette[] de la semaine)
+// Colisage client : tous les colis reçus (réceptions clôturées) et non livrés, sans filtre de semaine.
+// Variables attendues: $data (cf. Reception::getClientPackingOpen), $selectedClient, $baseUrl
 
 $clients = $data['clients'];
-$pls = $data['packing_lists'];
-$nbClosed = count(array_filter($pls, fn($pl) => $pl['reception_status'] === 'closed'));
 $exportUrl = fn(string $format, ?string $client = null) => htmlspecialchars($baseUrl . '/receptions/client-packing/export/' . $format
-    . '?week=' . urlencode($weekParam) . ($client !== null ? '&client=' . urlencode($client) : ''));
-$pageUrl = fn(?string $client = null) => htmlspecialchars($baseUrl . '/receptions/client-packing?week=' . urlencode($weekParam)
-    . ($client !== null ? '&client=' . urlencode($client) : ''));
-$palettesUrl = fn(string $client) => htmlspecialchars($baseUrl . '/client-palettes?week=' . urlencode($weekParam) . '&client=' . urlencode($client));
-$nbPalettesByClient = [];
-foreach ($clientPalettes as $cp) { $nbPalettesByClient[$cp->destinationKey()] = ($nbPalettesByClient[$cp->destinationKey()] ?? 0) + 1; }
-$weekInList = false;
-foreach ($weeks as $w) { if ($w['year'] === $year && $w['week'] === $week) $weekInList = true; }
+    . ($client !== null ? '?client=' . urlencode($client) : ''));
+$pageUrl = fn(?string $client = null) => htmlspecialchars($baseUrl . '/receptions/client-packing'
+    . ($client !== null ? '?client=' . urlencode($client) : ''));
+$palettesUrl = fn(string $client) => htmlspecialchars($baseUrl . '/client-palettes?client=' . urlencode($client));
+
+// Répartition d'une liste de lignes : à placer / sur palette ouverte / sur palette clôturée (prête à livrer).
+$split = function (array $lines): array {
+    $r = ['todo' => 0, 'open' => 0, 'closed' => 0, 'palettes' => []];
+    foreach ($lines as $l) {
+        if ($l['cp_id'] === null) { $r['todo']++; continue; }
+        $r[$l['cp_status'] === 'closed' ? 'closed' : 'open']++;
+        $r['palettes'][$l['cp_id']] = true;
+    }
+    return $r;
+};
+$all = $split(array_merge(...array_values($clients ?: [[]])));
+$nbColis = array_sum(array_map('count', $clients));
 ?>
 
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
-    <form method="get" action="<?= htmlspecialchars($baseUrl) ?>/receptions/client-packing" class="d-flex align-items-end gap-2">
-        <div>
-            <label for="week" class="form-label form-label-sm mb-0 small">Semaine d'expédition</label>
-            <select name="week" id="week" class="form-select form-select-sm" onchange="this.form.submit()">
-                <?php if (!$weekInList): ?>
-                    <option value="<?= htmlspecialchars($weekParam) ?>" selected>S<?= sprintf('%02d', $week) ?> <?= $year ?></option>
-                <?php endif; ?>
-                <?php foreach ($weeks as $w): ?>
-                    <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>
-                    <option value="<?= $val ?>" <?= $val === $weekParam ? 'selected' : '' ?>>
-                        S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb_closed'] ?> réception(s) clôturée(s)
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-    </form>
+    <div>
+        <h5 class="mb-0"><i class="fas fa-boxes me-2"></i>Colis reçus non livrés</h5>
+        <div class="text-muted small">Toutes semaines d'expédition · seules les réceptions clôturées alimentent le colisage · un colis disparaît de la liste quand sa palette client est marquée livrée</div>
+    </div>
     <div>
         <a href="<?= htmlspecialchars($baseUrl) ?>/receptions" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Réceptions</a>
         <?php if ($clients): ?>
@@ -43,63 +38,43 @@ foreach ($weeks as $w) { if ($w['year'] === $year && $w['week'] === $week) $week
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-header">
-        <strong>Packing Lists expédiées du <?= $data['monday']->format('d/m/Y') ?> au <?= $data['sunday']->format('d/m/Y') ?></strong>
-        <small class="text-muted">— seules les réceptions clôturées alimentent le colisage (<?= $nbClosed ?> / <?= count($pls) ?>)</small>
-    </div>
-    <?php if ($pls): ?>
-        <div class="card-body py-2 d-flex flex-wrap gap-2">
-            <?php foreach ($pls as $pl): ?>
-                <?php
-                    if ($pl['reception_id'] === null)                { $b = ['secondary', 'À réceptionner']; }
-                    elseif ($pl['reception_status'] === 'in_progress') { $b = ['warning text-dark', 'En cours']; }
-                    else                                               { $b = ['success', 'Clôturée']; }
-                ?>
-                <span class="badge bg-<?= $b[0] ?> p-2">
-                    <?php if ($pl['reception_id'] !== null): ?>
-                        <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/report/<?= (int)$pl['reception_id'] ?>" class="text-reset text-decoration-none">
-                    <?php endif; ?>
-                    <?= htmlspecialchars($pl['reference']) ?> : <?= $b[1] ?>
-                    <?php if ($pl['reception_id'] !== null): ?></a><?php endif; ?>
-                </span>
-            <?php endforeach; ?>
-        </div>
-        <?php if ($nbClosed < count($pls)): ?>
-            <div class="card-footer small text-warning-emphasis bg-warning-subtle">
-                <i class="fas fa-exclamation-triangle me-1"></i>Toutes les réceptions de la semaine ne sont pas clôturées : le colisage est partiel.
-            </div>
-        <?php endif; ?>
-    <?php else: ?>
-        <div class="card-body text-muted small">Aucune Packing List expédiée cette semaine.</div>
-    <?php endif; ?>
-</div>
-
 <?php if (!$clients): ?>
-    <div class="alert alert-info">Aucun colis reçu dans une réception clôturée pour cette semaine.</div>
+    <div class="alert alert-info">Aucun colis reçu en attente de livraison.</div>
 <?php else: ?>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="badge bg-dark p-2"><?= $nbColis ?> colis non livrés</span>
+        <span class="badge bg-secondary p-2"><?= $all['todo'] ?> à placer</span>
+        <span class="badge bg-warning text-dark p-2"><?= $all['open'] ?> sur palette ouverte</span>
+        <span class="badge bg-success p-2"><?= $all['closed'] ?> sur palette clôturée (à livrer)</span>
+        <span class="badge bg-light text-dark border p-2"><?= count($clients) ?> destination(s)</span>
+    </div>
+
     <div class="card mb-3">
-        <div class="card-header"><strong>Clients (<?= count($clients) ?>)</strong></div>
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <strong>Clients (<?= count($clients) ?>)</strong>
+            <input type="search" id="clientFilter" class="form-control form-control-sm" style="max-width: 260px;" placeholder="Filtrer un client ou un code postal…" aria-label="Filtrer les clients">
+        </div>
         <div class="table-responsive">
-            <table class="table table-sm table-hover mb-0">
-                <thead><tr><th>Client</th><th>Code postal</th><th>Commandes</th><th>Colis</th><th>Quantité</th><th>Palettes client</th><th style="width: 260px;">Actions</th></tr></thead>
+            <table class="table table-sm table-hover mb-0" id="clientsTable">
+                <thead><tr><th>Client</th><th>Code postal</th><th>Commandes</th><th>Colis</th><th>Quantité</th>
+                    <th>À placer</th><th>Palette ouverte</th><th>Clôturée (à livrer)</th><th style="width: 260px;">Actions</th></tr></thead>
                 <tbody>
                 <?php foreach ($clients as $client => $lines): ?>
                     <?php
                         $nbOrders = count(array_unique(array_map(fn($l) => (string)$l['order_number'], $lines)));
                         $qty = array_sum(array_map(fn($l) => $l['quantity'] ?? 0, $lines));
-                        $nbPlaced = count(array_filter($lines, fn($l) => isset($placed[$l['colis_id']])));
+                        $s = $split($lines);
                     ?>
-                    <tr class="<?= $client === $selectedClient ? 'table-primary' : '' ?>">
+                    <tr class="<?= $client === $selectedClient ? 'table-primary' : '' ?>" data-filter="<?= htmlspecialchars(mb_strtolower($client)) ?>">
                         <td><strong><?= htmlspecialchars($lines[0]['client_name']) ?></strong></td>
                         <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($lines[0]['postal_code'] !== '' ? $lines[0]['postal_code'] : 'sans CP') ?></span></td>
                         <td><?= $nbOrders ?></td>
                         <td><?= count($lines) ?></td>
                         <td><?= htmlspecialchars((string)$qty) ?></td>
-                        <td>
-                            <span class="badge bg-<?= $nbPlaced === count($lines) ? 'success' : ($nbPlaced > 0 ? 'warning text-dark' : 'secondary') ?>"><?= $nbPlaced ?> / <?= count($lines) ?> placés</span>
-                            <small class="text-muted"><?= $nbPalettesByClient[$client] ?? 0 ?> palette(s)</small>
-                        </td>
+                        <td><?= $s['todo'] ? '<span class="badge bg-secondary">' . $s['todo'] . '</span>' : '<span class="text-muted">0</span>' ?></td>
+                        <td><?= $s['open'] ? '<span class="badge bg-warning text-dark">' . $s['open'] . '</span>' : '<span class="text-muted">0</span>' ?></td>
+                        <td><?= $s['closed'] ? '<span class="badge bg-success">' . $s['closed'] . '</span>' : '<span class="text-muted">0</span>' ?>
+                            <?php if ($s['palettes']): ?><small class="text-muted"><?= count($s['palettes']) ?> palette(s)</small><?php endif; ?></td>
                         <td>
                             <a href="<?= $palettesUrl($client) ?>" class="btn btn-sm btn-primary py-0" title="Palettes client"><i class="fas fa-pallet me-1"></i>Palettes</a>
                             <a href="<?= $pageUrl($client) ?>#detail" class="btn btn-sm btn-outline-primary py-0" title="Voir le détail"><i class="fas fa-eye"></i></a>
@@ -116,7 +91,7 @@ foreach ($weeks as $w) { if ($w['year'] === $year && $w['week'] === $week) $week
     <?php if ($selectedClient !== null): ?>
         <div class="card mb-3" id="detail">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <strong>Colisage <?= htmlspecialchars($selectedClient) ?> — S<?= sprintf('%02d', $week) ?> <?= $year ?></strong>
+                <strong>Colis non livrés — <?= htmlspecialchars($selectedClient) ?> (<?= count($clients[$selectedClient]) ?>)</strong>
                 <a href="<?= $pageUrl() ?>" class="btn btn-sm btn-outline-secondary py-0" title="Fermer"><i class="fas fa-times"></i></a>
             </div>
             <div class="table-responsive">
@@ -141,10 +116,11 @@ foreach ($weeks as $w) { if ($w['year'] === $year && $w['week'] === $week) $week
                             <td><?= htmlspecialchars($l['palette_code']) ?></td>
                             <td><?= htmlspecialchars($l['pl_reference']) ?></td>
                             <td>
-                                <?php if (isset($placed[$l['colis_id']])): ?>
-                                    <a href="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $placed[$l['colis_id']]['id'] ?>"><?= htmlspecialchars($placed[$l['colis_id']]['code']) ?></a>
+                                <?php if ($l['cp_id'] !== null): ?>
+                                    <a href="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $l['cp_id'] ?>"><?= htmlspecialchars($l['cp_code']) ?></a>
+                                    <span class="badge bg-<?= $l['cp_status'] === 'closed' ? 'success' : 'warning text-dark' ?>"><?= $l['cp_status'] === 'closed' ? 'clôturée' : 'ouverte' ?></span>
                                 <?php else: ?>
-                                    <span class="text-muted">—</span>
+                                    <span class="text-muted">à placer</span>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -154,4 +130,14 @@ foreach ($weeks as $w) { if ($w['year'] === $year && $w['week'] === $week) $week
             </div>
         </div>
     <?php endif; ?>
+
+    <script>
+    // Filtre instantané des lignes clients (nom ou code postal).
+    document.getElementById('clientFilter').addEventListener('input', function () {
+        const q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#clientsTable tbody tr').forEach(function (tr) {
+            tr.hidden = q !== '' && !tr.dataset.filter.includes(q);
+        });
+    });
+    </script>
 <?php endif; ?>

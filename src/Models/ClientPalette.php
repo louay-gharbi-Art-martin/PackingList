@@ -7,8 +7,9 @@ use PDO;
 use PDOException;
 
 /**
- * Palette d'expédition client (France) : colis reçus d'une même destination (client + code postal) et d'une même
- * semaine d'expédition Tunisie, rassemblés par scan. Chaque colis garde la trace de sa palette Tunisie et de sa PL d'origine.
+ * Palette d'expédition client (France) : colis reçus d'une même destination (client + code postal), rassemblés par scan.
+ * Cycle : ouverte → clôturée → livrée. Chaque colis garde la trace de sa palette Tunisie et de sa PL d'origine.
+ * Depuis le 16/11/2026 les palettes ne sont plus liées à une semaine : code PALC-<CLIENT>-<NNNN>, compteur par client.
  */
 class ClientPalette
 {
@@ -24,9 +25,12 @@ class ClientPalette
     public ?int $created_by_user_id = null;
     public ?string $closed_at = null;
     public ?int $closed_by_user_id = null;
+    public ?string $delivered_at = null;
+    public ?int $delivered_by_user_id = null;
 
     public ?string $createdByName = null;
     public ?string $closedByName = null;
+    public ?string $deliveredByName = null;
     public int $nbColis = 0;
 
     public function isClosed(): bool
@@ -34,9 +38,9 @@ class ClientPalette
         return $this->status === 'closed';
     }
 
-    public function weekParam(): string
+    public function isDelivered(): bool
     {
-        return sprintf('%d-W%02d', $this->ship_year, $this->ship_week);
+        return $this->delivered_at !== null;
     }
 
     /** Destination (client + code postal), même clé que le colisage client. */
@@ -60,17 +64,21 @@ class ClientPalette
         $p->created_by_user_id = isset($data['created_by_user_id']) ? (int)$data['created_by_user_id'] : null;
         $p->closed_at = $data['closed_at'] ?? null;
         $p->closed_by_user_id = isset($data['closed_by_user_id']) ? (int)$data['closed_by_user_id'] : null;
+        $p->delivered_at = $data['delivered_at'] ?? null;
+        $p->delivered_by_user_id = isset($data['delivered_by_user_id']) ? (int)$data['delivered_by_user_id'] : null;
         $p->createdByName = $data['created_by_name'] ?? null;
         $p->closedByName = $data['closed_by_name'] ?? null;
+        $p->deliveredByName = $data['delivered_by_name'] ?? null;
         $p->nbColis = (int)($data['nb_colis'] ?? 0);
         return $p;
     }
 
-    private const SELECT_FULL = "SELECT cp.*, uc.username AS created_by_name, ucl.username AS closed_by_name,
+    private const SELECT_FULL = "SELECT cp.*, uc.username AS created_by_name, ucl.username AS closed_by_name, udl.username AS delivered_by_name,
                                         (SELECT COUNT(*) FROM client_palette_colis cpc WHERE cpc.client_palette_id = cp.id) AS nb_colis
                                  FROM client_palettes cp
                                  LEFT JOIN users uc ON uc.id = cp.created_by_user_id
-                                 LEFT JOIN users ucl ON ucl.id = cp.closed_by_user_id";
+                                 LEFT JOIN users ucl ON ucl.id = cp.closed_by_user_id
+                                 LEFT JOIN users udl ON udl.id = cp.delivered_by_user_id";
 
     public static function findById(int $id): ?ClientPalette
     {
@@ -86,47 +94,64 @@ class ClientPalette
     }
 
     /**
-     * Palettes d'une semaine (et d'une destination client + code postal si précisée), triées par client, code postal, numéro.
+     * Palettes d'une destination (client + code postal) : non livrées d'abord (par numéro), puis les livrées (plus récentes d'abord).
+     * @param int $deliveredLimit nombre max de palettes livrées renvoyées
      * @return ClientPalette[]
      */
-    public static function getForWeek(int $year, int $week, ?string $client = null, ?string $postalCode = null): array
+    public static function getForDestination(string $client, string $postalCode, int $deliveredLimit = 20): array
     {
-        $sql = self::SELECT_FULL . " WHERE cp.ship_year = :y AND cp.ship_week = :w";
-        $params = [':y' => $year, ':w' => $week];
-        if ($client !== null) {
-            $sql .= " AND cp.client_name = :client AND cp.postal_code = :cp";
-            $params[':client'] = $client;
-            $params[':cp'] = (string)$postalCode;
-        }
         try {
-            $stmt = getPDO()->prepare($sql . " ORDER BY cp.client_name ASC, cp.postal_code ASC, cp.number ASC");
-            $stmt->execute($params);
-            return array_map([self::class, 'hydrate'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+            $stmt = getPDO()->prepare(self::SELECT_FULL . " WHERE cp.client_name = :client AND cp.postal_code = :cp AND cp.delivered_at IS NULL
+                                       ORDER BY cp.created_at ASC, cp.id ASC");
+            $stmt->execute([':client' => $client, ':cp' => $postalCode]);
+            $pending = array_map([self::class, 'hydrate'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+            $stmt = getPDO()->prepare(self::SELECT_FULL . " WHERE cp.client_name = :client AND cp.postal_code = :cp AND cp.delivered_at IS NOT NULL
+                                       ORDER BY cp.delivered_at DESC, cp.id DESC LIMIT " . max(0, $deliveredLimit));
+            $stmt->execute([':client' => $client, ':cp' => $postalCode]);
+            $delivered = array_map([self::class, 'hydrate'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+            return array_merge($pending, $delivered);
         } catch (PDOException $e) {
-            error_log("Erreur ClientPalette::getForWeek {$year}-W{$week}: " . $e->getMessage());
+            error_log("Erreur ClientPalette::getForDestination {$client} / {$postalCode}: " . $e->getMessage());
             return [];
         }
     }
 
     /**
-     * Colis déjà posés sur une palette client de la semaine.
-     * @return array [colis_id => ['code' => code palette client, 'id' => id palette client]]
+     * Destination (clé "client — code postal") d'une palette existante → [nom client, code postal], null si aucune.
      */
-    public static function getPlacedMap(int $year, int $week): array
+    public static function findDestination(string $destinationKey): ?array
     {
         try {
-            $stmt = getPDO()->prepare("SELECT cpc.colis_id, cp.code, cp.id FROM client_palette_colis cpc
-                                       JOIN client_palettes cp ON cp.id = cpc.client_palette_id
-                                       WHERE cp.ship_year = :y AND cp.ship_week = :w");
-            $stmt->execute([':y' => $year, ':w' => $week]);
-            $map = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $map[(int)$row['colis_id']] = ['code' => $row['code'], 'id' => (int)$row['id']];
-            }
-            return $map;
+            $rows = getPDO()->query("SELECT DISTINCT client_name, postal_code FROM client_palettes")->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
-            error_log("Erreur ClientPalette::getPlacedMap {$year}-W{$week}: " . $e->getMessage());
-            return [];
+            error_log("Erreur ClientPalette::findDestination: " . $e->getMessage());
+            return null;
+        }
+        foreach ($rows as $r) {
+            if (Reception::destinationKey($r['client_name'], (string)$r['postal_code']) === $destinationKey) {
+                return [$r['client_name'], (string)$r['postal_code']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Palette client sur laquelle se trouve un colis (par numéro), null si aucune.
+     * @return array|null ['id', 'code', 'status', 'delivered_at']
+     */
+    public static function findPlacementOfPackage(string $packageNumber): ?array
+    {
+        try {
+            $stmt = getPDO()->prepare("SELECT cp.id, cp.code, cp.status, cp.delivered_at FROM colis c
+                                       JOIN client_palette_colis cpc ON cpc.colis_id = c.id
+                                       JOIN client_palettes cp ON cp.id = cpc.client_palette_id
+                                       WHERE c.package_number = :pn LIMIT 1");
+            $stmt->execute([':pn' => $packageNumber]);
+            return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (PDOException $e) {
+            error_log("Erreur ClientPalette::findPlacementOfPackage {$packageNumber}: " . $e->getMessage());
+            return null;
         }
     }
 
@@ -141,27 +166,30 @@ class ClientPalette
     }
 
     /**
-     * Crée la palette suivante du client pour la semaine et l'adresse (code postal). Numérotation par préfixe de code
-     * (client + semaine), donc continue entre les adresses d'un même client et sans collision entre deux clients
-     * au code abrégé identique.
+     * Crée la palette suivante du client pour l'adresse (code postal) : PALC-<CLIENT>-<NNNN>.
+     * Compteur par client (continu entre ses adresses), indépendant des anciens codes avec semaine.
+     * ship_year / ship_week = semaine de création (historique).
      */
-    public static function create(string $client, string $postalCode, int $year, int $week, ?int $userId): ?ClientPalette
+    public static function create(string $client, string $postalCode, ?int $userId): ?ClientPalette
     {
         $pdo = getPDO();
-        $prefix = sprintf('PALC-%s-%d-S%02d-', self::clientSlug($client), $year, $week);
+        $slug = self::clientSlug($client);
+        $prefix = 'PALC-' . $slug . '-';
+        $now = new \DateTime();
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                $stmt = $pdo->prepare("SELECT COALESCE(MAX(number), 0) FROM client_palettes WHERE code LIKE :prefix");
-                $stmt->execute([':prefix' => $prefix . '%']);
+                // Seuls les codes au nouveau format (PALC-SLUG-chiffres) comptent pour le compteur.
+                $stmt = $pdo->prepare("SELECT COALESCE(MAX(number), 0) FROM client_palettes WHERE code REGEXP :re");
+                $stmt->execute([':re' => '^PALC-' . $slug . '-[0-9]+$']);
                 $number = (int)$stmt->fetchColumn() + 1;
 
                 $stmt = $pdo->prepare("INSERT INTO client_palettes (code, client_name, postal_code, ship_year, ship_week, number, status, created_at, created_by_user_id)
                                        VALUES (:code, :client, :cp, :y, :w, :n, 'open', NOW(), :uid)");
-                $stmt->bindValue(':code', $prefix . sprintf('%02d', $number));
+                $stmt->bindValue(':code', $prefix . sprintf('%04d', $number));
                 $stmt->bindValue(':client', $client);
                 $stmt->bindValue(':cp', $postalCode);
-                $stmt->bindValue(':y', $year, PDO::PARAM_INT);
-                $stmt->bindValue(':w', $week, PDO::PARAM_INT);
+                $stmt->bindValue(':y', (int)$now->format('o'), PDO::PARAM_INT);
+                $stmt->bindValue(':w', (int)$now->format('W'), PDO::PARAM_INT);
                 $stmt->bindValue(':n', $number, PDO::PARAM_INT);
                 $stmt->bindValue(':uid', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
                 $stmt->execute();
@@ -169,7 +197,7 @@ class ClientPalette
             } catch (PDOException $e) {
                 // Création simultanée du même numéro : on recalcule.
                 if ($e->getCode() !== '23000') {
-                    error_log("Erreur ClientPalette::create {$client} {$year}-W{$week}: " . $e->getMessage());
+                    error_log("Erreur ClientPalette::create {$client}: " . $e->getMessage());
                     return null;
                 }
             }
@@ -220,6 +248,9 @@ class ClientPalette
         }
     }
 
+    /**
+     * Clôture (open → closed) ou réouverture (closed non livrée → open).
+     */
     public static function setStatus(int $id, string $status, ?int $userId): bool
     {
         $from = $status === 'closed' ? 'open' : 'closed';
@@ -227,7 +258,7 @@ class ClientPalette
             $stmt = getPDO()->prepare("UPDATE client_palettes SET status = :status,
                                               closed_at = IF(:status2 = 'closed', NOW(), NULL),
                                               closed_by_user_id = IF(:status3 = 'closed', :uid, NULL)
-                                       WHERE id = :id AND status = :from");
+                                       WHERE id = :id AND status = :from AND delivered_at IS NULL");
             $stmt->bindValue(':status', $status);
             $stmt->bindValue(':status2', $status);
             $stmt->bindValue(':status3', $status);
@@ -238,6 +269,29 @@ class ClientPalette
             return $stmt->rowCount() > 0;
         } catch (PDOException $e) {
             error_log("Erreur ClientPalette::setStatus ID {$id} {$status}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Marque livrée une palette clôturée (ou annule la livraison si $delivered = false).
+     */
+    public static function setDelivered(int $id, bool $delivered, ?int $userId): bool
+    {
+        try {
+            if ($delivered) {
+                $stmt = getPDO()->prepare("UPDATE client_palettes SET delivered_at = NOW(), delivered_by_user_id = :uid
+                                           WHERE id = :id AND status = 'closed' AND delivered_at IS NULL");
+                $stmt->bindValue(':uid', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+            } else {
+                $stmt = getPDO()->prepare("UPDATE client_palettes SET delivered_at = NULL, delivered_by_user_id = NULL
+                                           WHERE id = :id AND delivered_at IS NOT NULL");
+            }
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            error_log("Erreur ClientPalette::setDelivered ID {$id}: " . $e->getMessage());
             return false;
         }
     }

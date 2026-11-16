@@ -355,42 +355,18 @@ class ReceptionController extends BaseController
     }
 
     /**
-     * Semaine ISO demandée (?week=2026-W42), sinon la plus récente ayant une réception, sinon la semaine courante.
-     * @return array [année, semaine, liste des semaines disponibles]
-     */
-    private function resolveWeek(Request $request): array
-    {
-        $weeks = Reception::getWeeksWithReceptions();
-        if (preg_match('/^(\d{4})-W(\d{1,2})$/', (string)$request->get('week', ''), $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
-            return [(int)$m[1], (int)$m[2], $weeks];
-        }
-        if ($weeks) {
-            return [$weeks[0]['year'], $weeks[0]['week'], $weeks];
-        }
-        $now = new DateTime();
-        return [(int)$now->format('o'), (int)$now->format('W'), $weeks];
-    }
-
-    /**
-     * Colisage client par semaine d'expédition, calculé à la volée depuis les réceptions clôturées.
+     * Colisage client : tous les colis reçus (réceptions clôturées) et pas encore livrés, sans filtre de semaine.
      */
     public function clientPacking(Request $request): Response
     {
         $this->authorize('reception_view', '/receptions');
-        [$year, $week, $weeks] = $this->resolveWeek($request);
-        $data = Reception::getClientPackingForWeek($year, $week);
+        $data = Reception::getClientPackingOpen();
         $client = (string)$request->get('client', '');
 
         return $this->view('receptions/client_packing.php', [
-            'pageTitle' => sprintf('Colisage client — S%02d %d', $week, $year),
-            'year' => $year,
-            'week' => $week,
-            'weekParam' => sprintf('%d-W%02d', $year, $week),
-            'weeks' => $weeks,
+            'pageTitle' => 'Colisage client — colis non livrés',
             'data' => $data,
             'selectedClient' => isset($data['clients'][$client]) ? $client : null,
-            'placed' => ClientPalette::getPlacedMap($year, $week),
-            'clientPalettes' => ClientPalette::getForWeek($year, $week),
         ]);
     }
 
@@ -399,28 +375,35 @@ class ReceptionController extends BaseController
      */
     private function clientPackingForExport(Request $request): array
     {
-        [$year, $week] = $this->resolveWeek($request);
-        $data = Reception::getClientPackingForWeek($year, $week);
+        $data = Reception::getClientPackingOpen();
         $client = (string)$request->get('client', '');
         $clients = $client !== '' ? array_intersect_key($data['clients'], [$client => true]) : $data['clients'];
         if (!$clients) {
-            $this->flash(FLASH_INFO, "Aucun colis reçu à exporter pour cette semaine.");
-            $this->redirect('/receptions/client-packing?week=' . sprintf('%d-W%02d', $year, $week))->send();
+            $this->flash(FLASH_INFO, "Aucun colis non livré à exporter.");
+            $this->redirect('/receptions/client-packing')->send();
             exit;
         }
-        $suffix = sprintf('S%02d_%d', $week, $year) . ($client !== '' ? '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $client) : '');
-        return [$year, $week, $data, $clients, $suffix];
+        $suffix = 'non_livres' . ($client !== '' ? '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $client) : '');
+        return [$clients, $suffix];
+    }
+
+    /** Emplacement client d'une ligne de colisage, pour les exports. */
+    private static function clientPaletteLabel(array $l): string
+    {
+        if ($l['cp_id'] === null) return 'À placer';
+        return $l['cp_code'] . ($l['cp_status'] === 'closed' ? ' (clôturée)' : ' (ouverte)');
     }
 
     public function exportClientPackingXlsx(Request $request): void
     {
         $this->authorize('reception_view', '/receptions');
-        [$year, $week, $data, $clients, $suffix] = $this->clientPackingForExport($request);
+        [$clients, $suffix] = $this->clientPackingForExport($request);
+        $today = (new DateTime())->format('d/m/Y');
 
         $spreadsheet = new Spreadsheet();
         $spreadsheet->removeSheetByIndex(0);
         $header = ['Client', 'N° commande', 'N° ligne', 'Colis', 'Groupage', 'OF', 'Réf. interne', 'Code article', 'Libellé',
-                   'Référencement client', 'Quantité', 'Unité', 'Code postal', 'Palette', 'Packing List'];
+                   'Référencement client', 'Quantité', 'Unité', 'Code postal', 'Palette', 'Packing List', 'Palette client'];
         $usedTitles = [];
         foreach ($clients as $client => $lines) {
             // Titre d'onglet Excel : 31 caractères max, sans []:*?/\ et unique.
@@ -431,8 +414,7 @@ class ReceptionController extends BaseController
 
             $sheet = $spreadsheet->createSheet();
             $sheet->setTitle($title);
-            $rows = [[sprintf('Colisage client %s — semaine %02d/%d (expédition du %s au %s)', ExportSanitizer::cell($client), $week, $year,
-                              $data['monday']->format('d/m/Y'), $data['sunday']->format('d/m/Y'))], [], $header];
+            $rows = [[sprintf('Colisage client %s — colis reçus non livrés au %s', ExportSanitizer::cell($client), $today)], [], $header];
             $totalQty = 0;
             foreach ($lines as $l) {
                 $totalQty += $l['quantity'] ?? 0;
@@ -442,18 +424,18 @@ class ReceptionController extends BaseController
                            ExportSanitizer::cell($l['article_reference'] ?? ''), ExportSanitizer::cell($l['label'] ?? ''),
                            ExportSanitizer::cell($l['sku'] ?? ''), $l['quantity'], ExportSanitizer::cell($l['unit'] ?? ''),
                            ExportSanitizer::cell($l['postal_code'] ?? ''), ExportSanitizer::cell($l['palette_code']),
-                           ExportSanitizer::cell($l['pl_reference'])];
+                           ExportSanitizer::cell($l['pl_reference']), ExportSanitizer::cell(self::clientPaletteLabel($l))];
             }
             $rows[] = [];
             $rows[] = ['Total', '', '', count($lines) . ' colis', '', '', '', '', '', '', $totalQty];
             $sheet->fromArray($rows, null, 'A1');
             $lastRow = count($rows);
             $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
-            $sheet->getStyle('A3:O3')->getFont()->setBold(true);
-            $sheet->getStyle("A{$lastRow}:O{$lastRow}")->getFont()->setBold(true);
-            $sheet->setAutoFilter('A3:O' . (3 + count($lines)));
+            $sheet->getStyle('A3:P3')->getFont()->setBold(true);
+            $sheet->getStyle("A{$lastRow}:P{$lastRow}")->getFont()->setBold(true);
+            $sheet->setAutoFilter('A3:P' . (3 + count($lines)));
             $sheet->freezePane('A4');
-            foreach (range('B', 'O') as $col) {
+            foreach (range('B', 'P') as $col) {
                 $sheet->getColumnDimension($col)->setAutoSize(true);
             }
         }
@@ -473,14 +455,10 @@ class ReceptionController extends BaseController
     public function exportClientPackingPdf(Request $request): void
     {
         $this->authorize('reception_view', '/receptions');
-        [$year, $week, $data, $clients, $suffix] = $this->clientPackingForExport($request);
+        [$clients, $suffix] = $this->clientPackingForExport($request);
 
         $logoPath = ROOT_PATH . '/logo.jpg';
         $html = $this->renderPartial('receptions/export_client_packing.php', [
-            'year' => $year,
-            'week' => $week,
-            'monday' => $data['monday'],
-            'sunday' => $data['sunday'],
             'clients' => $clients,
             'appName' => APP_NAME,
             'currentDate' => (new DateTime())->format('d/m/Y H:i'),

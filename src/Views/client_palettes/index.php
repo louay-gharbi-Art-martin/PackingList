@@ -1,7 +1,7 @@
 <?php
 // src/Views/client_palettes/index.php
-// Variables attendues: $client (destination "client — code postal"), $clientName, $postalCode, $year, $week, $weekParam,
-//                      $palettes (ClientPalette[]), $progress, $baseUrl
+// Variables attendues: $client (destination "client — code postal"), $clientName, $postalCode,
+//                      $palettes (ClientPalette[] : non livrées puis dernières livrées), $progress, $baseUrl
 use App\Lib\Auth;
 
 $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['total']) : 0;
@@ -11,16 +11,15 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
     <div>
         <h5 class="mb-0"><i class="fas fa-pallet me-2"></i>Palettes client — <?= htmlspecialchars($clientName) ?>
             <span class="badge bg-light text-dark border align-middle">CP <?= htmlspecialchars($postalCode !== '' ? $postalCode : '—') ?></span></h5>
-        <div class="text-muted small">Semaine d'expédition Tunisie S<?= sprintf('%02d', $week) ?> <?= $year ?></div>
+        <div class="text-muted small">Colis reçus non livrés, toutes semaines d'expédition</div>
     </div>
     <div class="d-flex gap-2">
-        <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/client-packing?week=<?= urlencode($weekParam) ?>&client=<?= urlencode($client) ?>#detail" class="btn btn-sm btn-outline-secondary">
+        <a href="<?= htmlspecialchars($baseUrl) ?>/receptions/client-packing?client=<?= urlencode($client) ?>#detail" class="btn btn-sm btn-outline-secondary">
             <i class="fas fa-arrow-left me-1"></i>Colisage client
         </a>
         <?php if (Auth::can('reception_scan') && $progress['placed'] < $progress['total']): ?>
             <form method="post" action="<?= htmlspecialchars($baseUrl) ?>/client-palettes/create" class="d-inline">
                 <?= \App\Lib\Csrf::field() ?>
-                <input type="hidden" name="week" value="<?= htmlspecialchars($weekParam) ?>">
                 <input type="hidden" name="client" value="<?= htmlspecialchars($client) ?>">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-plus me-1"></i>Nouvelle palette client</button>
             </form>
@@ -31,7 +30,7 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
 <div class="card mb-3">
     <div class="card-body py-2">
         <div class="d-flex justify-content-between small mb-1">
-            <span>Colis placés sur une palette client</span>
+            <span>Colis non livrés placés sur une palette client</span>
             <strong><?= $progress['placed'] ?> / <?= $progress['total'] ?></strong>
         </div>
         <div class="progress" style="height: 8px;">
@@ -41,19 +40,21 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
 </div>
 
 <div class="card mb-3">
-    <div class="card-header"><strong>Palettes (<?= count($palettes) ?>)</strong></div>
+    <div class="card-header"><strong>Palettes (<?= count($palettes) ?>)</strong> <small class="text-muted">— non livrées, puis les 20 dernières livrées</small></div>
     <?php if (!$palettes): ?>
         <div class="card-body text-muted small">Aucune palette client pour l'instant : créez-en une puis scannez ses colis.</div>
     <?php else: ?>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
-                <thead><tr><th>Palette client</th><th>Statut</th><th>Colis</th><th>Créée le</th><th style="width: 200px;">Actions</th></tr></thead>
+                <thead><tr><th>Palette client</th><th>Statut</th><th>Colis</th><th>Créée le</th><th>Livrée le</th><th style="width: 200px;">Actions</th></tr></thead>
                 <tbody>
                 <?php foreach ($palettes as $p): ?>
-                    <tr>
+                    <tr class="<?= $p->isDelivered() ? 'text-muted' : '' ?>">
                         <td><a href="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $p->id ?>"><strong><?= htmlspecialchars($p->code) ?></strong></a></td>
                         <td>
-                            <?php if ($p->isClosed()): ?>
+                            <?php if ($p->isDelivered()): ?>
+                                <span class="badge bg-primary">Livrée</span>
+                            <?php elseif ($p->isClosed()): ?>
                                 <span class="badge bg-success">Clôturée</span>
                             <?php else: ?>
                                 <span class="badge bg-warning text-dark">Ouverte</span>
@@ -61,6 +62,7 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
                         </td>
                         <td><?= $p->nbColis ?></td>
                         <td class="small"><?= (new DateTime($p->created_at))->format('d/m/Y H:i') ?> <?= $p->createdByName ? '· ' . htmlspecialchars($p->createdByName) : '' ?></td>
+                        <td class="small"><?= $p->isDelivered() ? (new DateTime($p->delivered_at))->format('d/m/Y H:i') . ($p->deliveredByName ? ' · ' . htmlspecialchars($p->deliveredByName) : '') : '' ?></td>
                         <td>
                             <a href="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $p->id ?>" class="btn btn-sm btn-outline-primary py-0" title="<?= $p->isClosed() ? 'Voir' : 'Scanner' ?>">
                                 <i class="fas <?= $p->isClosed() ? 'fa-eye' : 'fa-barcode' ?>"></i>

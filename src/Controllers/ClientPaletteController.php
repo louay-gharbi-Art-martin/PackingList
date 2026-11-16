@@ -23,7 +23,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  * Palettes client : après décomposition des réceptions clôturées par client (colisage client),
  * les colis d'un client sont scannés sur une ou plusieurs palettes d'expédition vers ce client.
  * Mêmes permissions que la réception : reception_view (consulter/exporter), reception_scan (créer/scanner/retirer),
- * reception_close (clôturer/rouvrir).
+ * reception_close (clôturer/rouvrir, marquer livrée / annuler la livraison).
+ * Sans semaine depuis le 16/11/2026 : une destination regroupe tous ses colis reçus non livrés.
  */
 class ClientPaletteController extends BaseController
 {
@@ -33,41 +34,27 @@ class ClientPaletteController extends BaseController
         Auth::protect();
     }
 
-    /**
-     * Semaine ISO "2026-W42" → [année, semaine], null si invalide.
-     */
-    private function parseWeek(mixed $value): ?array
+    private function colisageUrl(?string $client = null): string
     {
-        if (preg_match('/^(\d{4})-W(\d{1,2})$/', (string)$value, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
-            return [(int)$m[1], (int)$m[2]];
-        }
-        return null;
-    }
-
-    private function colisageUrl(int $year, int $week, ?string $client = null): string
-    {
-        return '/receptions/client-packing?week=' . sprintf('%d-W%02d', $year, $week) . ($client !== null ? '&client=' . urlencode($client) : '');
+        return '/receptions/client-packing' . ($client !== null ? '?client=' . urlencode($client) : '');
     }
 
     private function manageUrl(ClientPalette $p): string
     {
-        return '/client-palettes?week=' . $p->weekParam() . '&client=' . urlencode($p->destinationKey());
+        return '/client-palettes?client=' . urlencode($p->destinationKey());
     }
 
     /**
      * Destination (?client= : clé "client — code postal" du colisage) → [nom client, code postal], null si inconnue.
-     * Cherchée dans les colis reçus de la semaine, sinon dans les palettes client existantes.
+     * Cherchée dans les colis non livrés, sinon dans les palettes client existantes.
      */
-    private function resolveDestination(string $dest, int $year, int $week, array $weekData): ?array
+    private function resolveDestination(string $dest, array $openData): ?array
     {
-        if (!empty($weekData['clients'][$dest])) {
-            $first = $weekData['clients'][$dest][0];
+        if (!empty($openData['clients'][$dest])) {
+            $first = $openData['clients'][$dest][0];
             return [$first['client_name'], $first['postal_code']];
         }
-        foreach (ClientPalette::getForWeek($year, $week) as $p) {
-            if ($p->destinationKey() === $dest) return [$p->client_name, $p->postal_code];
-        }
-        return null;
+        return ClientPalette::findDestination($dest);
     }
 
     private function loadPalette(int $id): ClientPalette|Response
@@ -81,15 +68,14 @@ class ClientPaletteController extends BaseController
     }
 
     /**
-     * Colis reçus pour la destination (client + code postal) et la semaine, avec leur palette client éventuelle,
+     * Colis reçus non livrés d'une destination (client + code postal), avec leur palette client éventuelle,
      * et ceux restant à placer (triés par palette Tunisie pour guider la préparation).
      */
-    private function clientProgress(string $dest, int $year, int $week, ?array $weekData = null): array
+    private function clientProgress(string $clientName, string $postalCode): array
     {
-        $weekData ??= Reception::getClientPackingForWeek($year, $week);
-        $lines = $weekData['clients'][$dest] ?? [];
-        $placed = ClientPalette::getPlacedMap($year, $week);
-        $remaining = array_values(array_filter($lines, fn($l) => !isset($placed[$l['colis_id']])));
+        $data = Reception::getClientPackingOpen(['client' => $clientName, 'postal_code' => $postalCode]);
+        $lines = $data['clients'][Reception::destinationKey($clientName, $postalCode)] ?? [];
+        $remaining = array_values(array_filter($lines, fn($l) => $l['cp_id'] === null));
         usort($remaining, fn($a, $b) => [$a['palette_code'], $a['package_number']] <=> [$b['palette_code'], $b['package_number']]);
         return [
             'lines' => $lines,
@@ -100,66 +86,58 @@ class ClientPaletteController extends BaseController
     }
 
     /**
-     * Palettes client d'une destination (client + code postal) pour une semaine.
+     * Palettes client d'une destination (client + code postal) : non livrées, puis les dernières livrées.
      */
     public function index(Request $request): Response
     {
         $this->authorize('reception_view', '/receptions');
-        $week = $this->parseWeek($request->get('week', ''));
         $dest = trim((string)$request->get('client', ''));
-        if (!$week || $dest === '') {
-            $this->flash(FLASH_ERROR, "Semaine ou client manquant.");
+        if ($dest === '') {
+            $this->flash(FLASH_ERROR, "Client manquant.");
             return $this->redirect('/receptions/client-packing');
         }
-        [$year, $wk] = $week;
-        $weekData = Reception::getClientPackingForWeek($year, $wk);
-        $destination = $this->resolveDestination($dest, $year, $wk, $weekData);
+        $destination = $this->resolveDestination($dest, Reception::getClientPackingOpen());
         if (!$destination) {
-            $this->flash(FLASH_INFO, "Aucun colis reçu pour « {$dest} » en S" . sprintf('%02d', $wk) . " {$year}.");
-            return $this->redirect($this->colisageUrl($year, $wk));
+            $this->flash(FLASH_INFO, "Aucun colis non livré ni palette pour « {$dest} ».");
+            return $this->redirect($this->colisageUrl());
         }
         [$clientName, $postalCode] = $destination;
 
         return $this->view('client_palettes/index.php', [
-            'pageTitle' => sprintf('Palettes client %s — S%02d %d', $dest, $wk, $year),
+            'pageTitle' => 'Palettes client ' . $dest,
             'client' => $dest,
             'clientName' => $clientName,
             'postalCode' => $postalCode,
-            'palettes' => ClientPalette::getForWeek($year, $wk, $clientName, $postalCode),
-            'progress' => $this->clientProgress($dest, $year, $wk, $weekData),
-            'year' => $year,
-            'week' => $wk,
-            'weekParam' => sprintf('%d-W%02d', $year, $wk),
+            'palettes' => ClientPalette::getForDestination($clientName, $postalCode),
+            'progress' => $this->clientProgress($clientName, $postalCode),
         ]);
     }
 
     public function create(Request $request): Response
     {
         $this->authorize('reception_scan', '/receptions/client-packing');
-        $week = $this->parseWeek($request->post('week', ''));
         $dest = trim((string)$request->post('client', ''));
-        if (!$week || $dest === '') {
-            $this->flash(FLASH_ERROR, "Semaine ou client manquant.");
+        if ($dest === '') {
+            $this->flash(FLASH_ERROR, "Client manquant.");
             return $this->redirect('/receptions/client-packing');
         }
-        [$year, $wk] = $week;
-        $weekData = Reception::getClientPackingForWeek($year, $wk);
-        if (empty($weekData['clients'][$dest])) {
-            $this->flash(FLASH_ERROR, "Aucun colis reçu pour « {$dest} » cette semaine : palette non créée.");
-            return $this->redirect($this->colisageUrl($year, $wk));
+        $openData = Reception::getClientPackingOpen();
+        if (empty($openData['clients'][$dest])) {
+            $this->flash(FLASH_ERROR, "Aucun colis reçu non livré pour « {$dest} » : palette non créée.");
+            return $this->redirect($this->colisageUrl());
         }
-        [$clientName, $postalCode] = $this->resolveDestination($dest, $year, $wk, $weekData);
-        $palette = ClientPalette::create($clientName, $postalCode, $year, $wk, Auth::id());
+        [$clientName, $postalCode] = $this->resolveDestination($dest, $openData);
+        $palette = ClientPalette::create($clientName, $postalCode, Auth::id());
         if (!$palette) {
             $this->flash(FLASH_ERROR, "Impossible de créer la palette client.");
-            return $this->redirect('/client-palettes?week=' . sprintf('%d-W%02d', $year, $wk) . '&client=' . urlencode($dest));
+            return $this->redirect('/client-palettes?client=' . urlencode($dest));
         }
         $this->flash(FLASH_SUCCESS, "Palette {$palette->code} créée : scannez ses colis.");
         return $this->redirect('/client-palettes/' . $palette->id);
     }
 
     /**
-     * Écran de scan (palette ouverte) ou de consultation (palette clôturée).
+     * Écran de scan (palette ouverte) ou de consultation (palette clôturée / livrée).
      */
     public function show(Request $request, int $id): Response
     {
@@ -171,7 +149,7 @@ class ClientPaletteController extends BaseController
             'pageTitle' => 'Palette client ' . $palette->code,
             'palette' => $palette,
             'lines' => ClientPalette::getLines($palette->id),
-            'progress' => $this->clientProgress($palette->destinationKey(), $palette->ship_year, $palette->ship_week),
+            'progress' => $this->clientProgress($palette->client_name, $palette->postal_code),
             'canScan' => !$palette->isClosed() && Auth::can('reception_scan'),
         ]);
     }
@@ -198,12 +176,13 @@ class ClientPaletteController extends BaseController
         $parsed = Colis::parseQrPayload($input);
         $packageNumber = trim((string)($parsed['package_number'] ?? '')) ?: $input;
 
-        $weekData = Reception::getClientPackingForWeek($palette->ship_year, $palette->ship_week);
+        // Colis non livrés portant ce numéro (ou enfants du groupage portant ce numéro), toutes destinations.
+        $found = Reception::getClientPackingOpen(['package' => $packageNumber]);
         $dest = $palette->destinationKey();
         $line = null;
         $otherLine = null;
         $groupageChildren = [];
-        foreach ($weekData['clients'] as $key => $lines) {
+        foreach ($found['clients'] as $key => $lines) {
             foreach ($lines as $l) {
                 if (strcasecmp($l['package_number'], $packageNumber) === 0) {
                     if ($key === $dest) { $line = $l; } else { $otherLine = $l; }
@@ -214,9 +193,9 @@ class ClientPaletteController extends BaseController
             }
         }
 
-        $weekLabel = sprintf('S%02d %d', $palette->ship_week, $palette->ship_year);
         if (!$line) {
             $otherCp = $otherLine !== null && $otherLine['postal_code'] !== '' ? $otherLine['postal_code'] : 'sans CP';
+            $placement = $otherLine === null && !$groupageChildren ? ClientPalette::findPlacementOfPackage($packageNumber) : null;
             if ($otherLine !== null && $otherLine['client_name'] === $palette->client_name) {
                 $error = "Colis \"{$packageNumber}\" : même client mais autre adresse (code postal {$otherCp}). "
                        . "Il va sur une palette « " . Reception::destinationKey($otherLine['client_name'], $otherLine['postal_code']) . " ».";
@@ -224,6 +203,8 @@ class ClientPaletteController extends BaseController
                 $error = "Colis \"{$packageNumber}\" destiné au client « {$otherLine['client_name']} » (code postal {$otherCp}) : ne pas le mettre sur cette palette.";
             } elseif ($groupageChildren) {
                 $error = "\"{$packageNumber}\" est un groupage : scannez ses colis un par un (" . implode(', ', $groupageChildren) . ").";
+            } elseif ($placement !== null && $placement['delivered_at'] !== null) {
+                $error = "Colis \"{$packageNumber}\" déjà livré (palette client {$placement['code']}).";
             } elseif (PackingList::findByReference($input)) {
                 $error = "\"{$input}\" est la référence d'une Packing List : scannez des colis.";
             } elseif (Palette::findByCode($input) || preg_match('/^PA?L-/i', $input)) {
@@ -231,7 +212,7 @@ class ClientPaletteController extends BaseController
             } elseif (preg_match('/^PALC-/i', $input)) {
                 $error = "\"{$input}\" est une palette client : scannez des colis.";
             } else {
-                $error = "Colis \"{$packageNumber}\" non reçu pour {$dest} en {$weekLabel} (inconnu, réception non clôturée ou colis manquant).";
+                $error = "Colis \"{$packageNumber}\" non reçu pour {$dest} (inconnu, réception non clôturée ou colis manquant).";
             }
             return Response::json($this->scanPayload($palette, $error, false), 400);
         }
@@ -256,7 +237,7 @@ class ClientPaletteController extends BaseController
     private function scanPayload(ClientPalette $palette, string $message, bool $success): array
     {
         $lines = ClientPalette::getLines($palette->id);
-        $progress = $this->clientProgress($palette->destinationKey(), $palette->ship_year, $palette->ship_week);
+        $progress = $this->clientProgress($palette->client_name, $palette->postal_code);
         $viewData = ['palette' => $palette, 'lines' => $lines, 'progress' => $progress, 'canScan' => true, 'baseUrl' => BASE_URL];
         return [
             'success' => $success,
@@ -266,6 +247,38 @@ class ClientPaletteController extends BaseController
             'lines_html' => $this->renderPartial('client_palettes/_lines.php', $viewData),
             'remaining_html' => $this->renderPartial('client_palettes/_remaining.php', $viewData),
         ];
+    }
+
+    /**
+     * Marque livrée une palette clôturée : ses colis sortent du colisage client.
+     */
+    public function deliver(Request $request, int $id): Response
+    {
+        $this->authorize('reception_close', '/client-palettes/' . $id);
+        $palette = $this->loadPalette($id);
+        if ($palette instanceof Response) return $palette;
+        if (ClientPalette::setDelivered($id, true, Auth::id())) {
+            $this->flash(FLASH_SUCCESS, "Palette {$palette->code} marquée livrée ({$palette->nbColis} colis).");
+        } else {
+            $this->flash(FLASH_ERROR, "Seule une palette clôturée et non livrée peut être marquée livrée.");
+        }
+        return $this->redirect('/client-palettes/' . $id);
+    }
+
+    /**
+     * Annule la livraison (erreur de saisie) : la palette redevient clôturée, ses colis reviennent au colisage.
+     */
+    public function undeliver(Request $request, int $id): Response
+    {
+        $this->authorize('reception_close', '/client-palettes/' . $id);
+        $palette = $this->loadPalette($id);
+        if ($palette instanceof Response) return $palette;
+        if (ClientPalette::setDelivered($id, false, Auth::id())) {
+            $this->flash(FLASH_SUCCESS, "Livraison de la palette {$palette->code} annulée.");
+        } else {
+            $this->flash(FLASH_ERROR, "Cette palette n'est pas marquée livrée.");
+        }
+        return $this->redirect('/client-palettes/' . $id);
     }
 
     public function removeLine(Request $request, int $id, int $lineId): Response
@@ -305,7 +318,9 @@ class ClientPaletteController extends BaseController
         $this->authorize('reception_close', '/client-palettes/' . $id);
         $palette = $this->loadPalette($id);
         if ($palette instanceof Response) return $palette;
-        if (ClientPalette::setStatus($id, 'open', Auth::id())) {
+        if ($palette->isDelivered()) {
+            $this->flash(FLASH_ERROR, "Palette livrée : annulez d'abord la livraison pour la rouvrir.");
+        } elseif (ClientPalette::setStatus($id, 'open', Auth::id())) {
             $this->flash(FLASH_SUCCESS, "Palette {$palette->code} rouverte.");
         } else {
             $this->flash(FLASH_ERROR, "Impossible de rouvrir la palette.");
@@ -354,7 +369,7 @@ class ClientPaletteController extends BaseController
             ['Liste de colisage — palette client ' . $palette->code],
             ['Client', ExportSanitizer::cell($palette->client_name)],
             ['Code postal de livraison', ExportSanitizer::cell($palette->postal_code)],
-            ["Semaine d'expédition Tunisie", sprintf('S%02d %d', $palette->ship_week, $palette->ship_year)],
+            ['Livraison', $palette->isDelivered() ? 'Livrée le ' . (new DateTime($palette->delivered_at))->format('d/m/Y H:i') : 'Non livrée'],
             ['Statut', $palette->isClosed() ? 'Clôturée le ' . (new DateTime($palette->closed_at))->format('d/m/Y H:i') : 'Ouverte'],
             ['Nombre de colis', count($lines)],
             ['Quantité totale', $totalQty],
