@@ -1,7 +1,7 @@
 <?php
 // src/Views/client_palettes/index.php
 // Variables attendues: $client (destination "client — code postal"), $clientName, $postalCode,
-//                      $palettes (ClientPalette[] : non livrées puis dernières livrées), $progress, $baseUrl
+//                      $palettes (ClientPalette[] : non livrées uniquement), $progress, $baseUrl
 use App\Lib\Auth;
 
 $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['total']) : 0;
@@ -40,13 +40,13 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
 </div>
 
 <div class="card mb-3">
-    <div class="card-header"><strong>Palettes (<?= count($palettes) ?>)</strong> <small class="text-muted">— non livrées, puis les 20 dernières livrées</small></div>
+    <div class="card-header"><strong>Palettes (<?= count($palettes) ?>)</strong> <small class="text-muted">— non livrées (les palettes livrées ne sont pas affichées)</small></div>
     <?php if (!$palettes): ?>
-        <div class="card-body text-muted small">Aucune palette client pour l'instant : créez-en une puis scannez ses colis.</div>
+        <div class="card-body text-muted small">Aucune palette client non livrée : créez-en une puis scannez ses colis.</div>
     <?php else: ?>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
-                <thead><tr><th>Palette client</th><th>Statut</th><th>Colis</th><th>Créée le</th><th>Livrée le</th><th style="width: 200px;">Actions</th></tr></thead>
+                <thead><tr><th>Palette client</th><th>Statut</th><th>Colis</th><th>Créée le</th><th style="width: 200px;">Actions</th></tr></thead>
                 <tbody>
                 <?php foreach ($palettes as $p): ?>
                     <tr class="<?= $p->isDelivered() ? 'text-muted' : '' ?>">
@@ -62,7 +62,6 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
                         </td>
                         <td><?= $p->nbColis ?></td>
                         <td class="small"><?= (new DateTime($p->created_at))->format('d/m/Y H:i') ?> <?= $p->createdByName ? '· ' . htmlspecialchars($p->createdByName) : '' ?></td>
-                        <td class="small"><?= $p->isDelivered() ? (new DateTime($p->delivered_at))->format('d/m/Y H:i') . ($p->deliveredByName ? ' · ' . htmlspecialchars($p->deliveredByName) : '') : '' ?></td>
                         <td>
                             <a href="<?= htmlspecialchars($baseUrl) ?>/client-palettes/<?= $p->id ?>" class="btn btn-sm btn-outline-primary py-0" title="<?= $p->isClosed() ? 'Voir' : 'Scanner' ?>">
                                 <i class="fas <?= $p->isClosed() ? 'fa-eye' : 'fa-barcode' ?>"></i>

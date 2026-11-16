@@ -86,7 +86,7 @@ class ClientPaletteController extends BaseController
     }
 
     /**
-     * Palettes client d'une destination (client + code postal) : non livrées, puis les dernières livrées.
+     * Palettes client d'une destination (client + code postal) : non livrées uniquement (les livrées ne sont plus affichées).
      */
     public function index(Request $request): Response
     {
@@ -108,7 +108,7 @@ class ClientPaletteController extends BaseController
             'client' => $dest,
             'clientName' => $clientName,
             'postalCode' => $postalCode,
-            'palettes' => ClientPalette::getForDestination($clientName, $postalCode),
+            'palettes' => ClientPalette::getForDestination($clientName, $postalCode, 0),
             'progress' => $this->clientProgress($clientName, $postalCode),
         ]);
     }
