@@ -157,12 +157,15 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                 <?php $open = count($orders) === 1; // une seule commande affichée (recherche) : ouverte d'office ?>
                 <tr class="order-row<?= $open ? ' open' : '' ?>">
                     <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la commande"></td>
-                    <td colspan="9" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
+                    <?php $oQtys = array_filter(array_column($o['colis'], 'quantity'), 'is_numeric'); ?>
+                    <td colspan="6" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
-                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<?php $oQtys = array_filter(array_column($o['colis'], 'quantity'), 'is_numeric'); if ($oQtys): ?> · Qté <strong><?= $fmtQty(array_sum($oQtys)) ?></strong><?php endif; ?><span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
+                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
                         <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
+                    <td class="order-toggle text-end text-nowrap" title="Quantité totale de la commande"><strong><?= $oQtys ? $fmtQty(array_sum($oQtys)) : '' ?></strong></td>
+                    <td colspan="2" class="order-toggle"></td>
                 </tr>
                 <?php foreach ($o['lines'] as $lineNo => $lineColis): ?>
                     <?php
@@ -171,14 +174,15 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     ?>
                     <tr class="line-row<?= $open ? '' : ' collapsed' ?>">
                         <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
-                        <td colspan="9" class="line-title" title="Cocher / décocher tous les colis de la ligne">
+                        <td colspan="6" class="line-title" title="Cocher / décocher tous les colis de la ligne">
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
                             <?php if ($uniq('of_number') !== ''): ?><span class="sep">|</span>OF <?= htmlspecialchars($uniq('of_number')) ?><?php endif; ?>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
                             <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
                             <span class="sep">|</span><strong><?= count($lineColis) ?></strong> colis
-                            <?php if ($qtys): ?><span class="sep">|</span>Qté <strong><?= $fmtQty(array_sum($qtys)) ?></strong><?php endif; ?>
                         </td>
+                        <td class="line-title text-end text-nowrap" title="Quantité totale de la ligne"><strong><?= $qtys ? $fmtQty(array_sum($qtys)) : '' ?></strong></td>
+                        <td colspan="2" class="line-title"></td>
                     </tr>
                 <?php foreach ($lineColis as $c): ?>
                     <tr class="colis-row<?= $open ? '' : ' collapsed' ?>" data-id="<?= (int)$c['id'] ?>"
