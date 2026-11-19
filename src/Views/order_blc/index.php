@@ -161,11 +161,13 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <td colspan="6" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
                         <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
-                        <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
                     <td class="order-toggle text-end text-nowrap" title="Quantité totale de la commande"><strong><?= $oQtys ? $fmtQty(array_sum($oQtys)) : '' ?></strong></td>
-                    <td colspan="2" class="order-toggle"></td>
+                    <td class="order-toggle"></td>
+                    <td class="order-toggle">
+                        <span class="order-blcs"><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
+                    </td>
                 </tr>
                 <?php foreach ($o['lines'] as $lineNo => $lineColis): ?>
                     <?php
@@ -321,8 +323,7 @@ document.addEventListener('DOMContentLoaded', function () {
             selBadge.textContent = n + ' colis sélectionné(s)'; selBadge.classList.toggle('d-none', n === 0);
             const blcs = [...new Set(list.map(r => r.dataset.blc).filter(b => b !== ''))];
             const without = list.filter(r => r.dataset.blc === '').length;
-            or.querySelector('.order-blcs').innerHTML = (blcs.length || without ? '<span class="sep">|</span>' : '')
-                + blcs.map(b => blcLink(b, 'me-1')).join('')
+            or.querySelector('.order-blcs').innerHTML = blcs.map(b => blcLink(b, 'me-1')).join('')
                 + (without ? '<span class="badge bg-warning text-dark">' + without + ' colis sans BLC</span>' : '');
         });
         table.querySelectorAll('tr.line-row').forEach(lr => {
