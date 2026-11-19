@@ -140,7 +140,6 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <th>Colis</th>
                     <th>Groupage</th>
                     <th>Ligne</th>
-                    <th>OF</th>
                     <th>Réf. article</th>
                     <th>Libellé</th>
                     <th class="text-end">Qté</th>
@@ -158,7 +157,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                 <tr class="order-row<?= $open ? ' open' : '' ?>">
                     <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la commande"></td>
                     <?php $oQtys = array_filter(array_column($o['colis'], 'quantity'), 'is_numeric'); ?>
-                    <td colspan="6" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
+                    <td colspan="5" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
                         <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
@@ -176,7 +175,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     ?>
                     <tr class="line-row<?= $open ? '' : ' collapsed' ?>">
                         <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
-                        <td colspan="6" class="line-title" title="Cocher / décocher tous les colis de la ligne">
+                        <td colspan="5" class="line-title" title="Cocher / décocher tous les colis de la ligne">
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
                             <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
@@ -195,7 +194,6 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         <td><strong><?= htmlspecialchars($c['package_number']) ?></strong></td>
                         <td class="small text-muted"><?= htmlspecialchars($c['groupage_number'] ?? '') ?></td>
                         <td class="small"><?= htmlspecialchars((string)($c['line_number'] ?? '')) ?></td>
-                        <td class="small"><?= htmlspecialchars($c['of_number'] ?? '') ?></td>
                         <td class="small"><?= htmlspecialchars($c['article_reference'] ?? '') ?></td>
                         <td class="small"><?= htmlspecialchars($c['label'] ?? '') ?></td>
                         <td class="small text-end"><?= $fmtQty($c['quantity']) ?></td>
