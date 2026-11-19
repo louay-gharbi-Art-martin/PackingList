@@ -19,6 +19,20 @@ foreach ($colis as $c) {
                        'ship_date' => $c['ship_date'], 'colis' => []];
     $orders[$key]['colis'][] = $c;
 }
+// Dans chaque commande : regroupement par ligne de commande (tri naturel, lignes sans n° en dernier), colis triés par numéro
+foreach ($orders as &$o) {
+    $lines = [];
+    foreach ($o['colis'] as $c) {
+        $lines[(string)($c['line_number'] ?? '')][] = $c;
+    }
+    uksort($lines, fn($a, $b) => ($a === '') <=> ($b === '') ?: strnatcmp($a, $b));
+    foreach ($lines as &$lc) {
+        usort($lc, fn($a, $b) => strnatcmp((string)$a['package_number'], (string)$b['package_number']));
+    }
+    unset($lc);
+    $o['lines'] = $lines;
+}
+unset($o);
 $fmtQty = fn($q) => is_numeric($q) ? rtrim(rtrim(number_format((float)$q, 3, ',', ' '), '0'), ',') : '';
 // Administrateur global (sans site) : le site choisi est transmis dans les liens et les requêtes
 $adminSites = $adminSites ?? [];
@@ -32,7 +46,11 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     #blcTable .order-row.open .chevron { transform: rotate(90deg); }
     #blcTable .order-row .sep { color: #adb5bd; margin: 0 .35rem; }
     #blcTable .order-row .blc-badge { padding: 0 .35rem; font-size: .75rem; }
-    #blcTable tr.colis-row.collapsed { display: none; }
+    #blcTable tr.colis-row.collapsed, #blcTable tr.line-row.collapsed { display: none; }
+    #blcTable .line-row td { background: #f8f9fa; padding-top: 2px; padding-bottom: 2px; font-size: .8rem; }
+    #blcTable .line-row .line-title { padding-left: 1.4rem; }
+    #blcTable .line-row .sep { color: #adb5bd; margin: 0 .35rem; }
+    #blcTable tr.colis-row td:nth-child(2) { padding-left: 1.4rem; }
     #blcTable tr.colis-row.selected td { background: #fff3cd; }
     #blcTable .blc-badge { font-family: var(--bs-font-monospace); font-weight: 600; background: #f1f3f5; border: 1px solid #dee2e6; border-radius: .25rem; padding: .05rem .45rem; }
     #blcTable .blc-badge.fresh { background: #e8f5e9; border-color: #a3cfbb; color: #198754; }
@@ -140,12 +158,28 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la commande"></td>
                     <td colspan="9" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
-                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><?= count($o['colis']) ?> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
+                        <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
                         <span class="order-blcs"><?php if ($blcs || $nbWithout): ?><span class="sep">|</span><?php endif; ?><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
                 </tr>
-                <?php foreach ($o['colis'] as $c): ?>
+                <?php foreach ($o['lines'] as $lineNo => $lineColis): ?>
+                    <?php
+                        $uniq = fn($k) => implode(', ', array_values(array_unique(array_filter(array_map(fn($c) => (string)($c[$k] ?? ''), $lineColis), fn($v) => $v !== ''))));
+                        $qtys = array_filter(array_column($lineColis, 'quantity'), 'is_numeric');
+                    ?>
+                    <tr class="line-row<?= $open ? '' : ' collapsed' ?>">
+                        <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
+                        <td colspan="9" class="line-title">
+                            <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
+                            <?php if ($uniq('of_number') !== ''): ?><span class="sep">|</span>OF <?= htmlspecialchars($uniq('of_number')) ?><?php endif; ?>
+                            <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
+                            <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
+                            <span class="sep">|</span><strong><?= count($lineColis) ?></strong> colis
+                            <?php if ($qtys): ?><span class="sep">|</span>Qté <strong><?= $fmtQty(array_sum($qtys)) ?></strong><?php endif; ?>
+                        </td>
+                    </tr>
+                <?php foreach ($lineColis as $c): ?>
                     <tr class="colis-row<?= $open ? '' : ' collapsed' ?>" data-id="<?= (int)$c['id'] ?>"
                         data-order="<?= htmlspecialchars((string)($c['order_number'] ?? '')) ?>"
                         data-blc="<?= htmlspecialchars($c['blc_amf'] ?? '') ?>"
@@ -169,6 +203,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                             <?php endif; ?>
                         </td>
                     </tr>
+                <?php endforeach; ?>
                 <?php endforeach; ?>
             <?php endforeach; ?>
             </tbody>
@@ -262,7 +297,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const csrf = () => window.csrfToken ? window.csrfToken() : (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
     const selectedRows = () => rows.filter(r => r.querySelector('.colis-check').checked);
-    const orderRowsOf = orderRow => { const list = []; let r = orderRow.nextElementSibling; while (r && r.classList.contains('colis-row')) { list.push(r); r = r.nextElementSibling; } return list; };
+    // Lignes du tableau sous un en-tête (commande ou ligne de commande), jusqu'au prochain en-tête de même niveau ou supérieur
+    const blockOf = (head, stopClasses) => { const list = []; let r = head.nextElementSibling; while (r && !stopClasses.some(c => r.classList.contains(c))) { list.push(r); r = r.nextElementSibling; } return list; };
+    const orderRowsOf = orderRow => blockOf(orderRow, ['order-row']).filter(r => r.classList.contains('colis-row'));
+    const lineRowsOf = lineRow => blockOf(lineRow, ['order-row', 'line-row']);
     const escapeHtml = s => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     // Badge BLC cliquable vers son récapitulatif
     const blcLink = (b, cls = '') => '<a href="' + baseUrlBlc + '/commandes-blc/detail?blc=' + encodeURIComponent(b) + siteQs + '" class="blc-badge ' + cls + '" title="Récapitulatif du BLC">' + escapeHtml(b) + '</a>';
@@ -281,6 +319,10 @@ document.addEventListener('DOMContentLoaded', function () {
             or.querySelector('.order-blcs').innerHTML = (blcs.length || without ? '<span class="sep">|</span>' : '')
                 + blcs.map(b => blcLink(b, 'me-1')).join('')
                 + (without ? '<span class="badge bg-warning text-dark">' + without + ' colis sans BLC</span>' : '');
+        });
+        table.querySelectorAll('tr.line-row').forEach(lr => {
+            const list = lineRowsOf(lr); const n = list.filter(r => r.querySelector('.colis-check').checked).length;
+            const box = lr.querySelector('.line-check'); box.checked = n > 0 && n === list.length; box.indeterminate = n > 0 && n < list.length;
         });
         bar.classList.toggle('d-none', sel.length === 0);
         if (sel.length === 0 && modalEl.classList.contains('show')) modal.hide();
@@ -316,10 +358,14 @@ document.addEventListener('DOMContentLoaded', function () {
         orderRowsOf(e.target.closest('tr')).forEach(r => r.querySelector('.colis-check').checked = e.target.checked);
         refresh();
     }));
-    // Ouvrir / fermer une commande (clic sur sa ligne), ou toutes
+    table.querySelectorAll('tr.line-row .line-check').forEach(box => box.addEventListener('change', e => {
+        lineRowsOf(e.target.closest('tr')).forEach(r => r.querySelector('.colis-check').checked = e.target.checked);
+        refresh();
+    }));
+    // Ouvrir / fermer une commande (clic sur sa ligne), ou toutes : en-têtes de ligne et colis
     const setOpen = (orderRow, open) => {
         orderRow.classList.toggle('open', open);
-        orderRowsOf(orderRow).forEach(r => r.classList.toggle('collapsed', !open));
+        blockOf(orderRow, ['order-row']).forEach(r => r.classList.toggle('collapsed', !open));
     };
     table.querySelectorAll('tr.order-row .order-toggle').forEach(td => td.addEventListener('click', e => {
         if (e.target.closest('a')) return; // clic sur un BLC : ouvre son récapitulatif, pas la commande
