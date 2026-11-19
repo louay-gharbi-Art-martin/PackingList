@@ -39,18 +39,18 @@ $adminSites = $adminSites ?? [];
 $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
 ?>
 <style>
-    #blcTable .order-row td { background: #eef2f7; border-top: 1px solid #c5cfdb; padding-top: 3px; padding-bottom: 3px; font-size: .82rem; }
+    #blcTable .order-row td { background: #eef2f7; border-top: 2px solid #c5cfdb; padding-top: 9px; padding-bottom: 9px; font-size: .9rem; }
     #blcTable .order-row .order-toggle { cursor: pointer; user-select: none; }
     #blcTable .order-row .order-toggle:hover { color: #0d6efd; }
     #blcTable .order-row .chevron { display: inline-block; width: 1em; transition: transform .15s; color: #6c757d; }
     #blcTable .order-row.open .chevron { transform: rotate(90deg); }
-    #blcTable .order-row .sep { color: #adb5bd; margin: 0 .35rem; }
-    #blcTable .order-row .blc-badge { padding: 0 .35rem; font-size: .75rem; }
+    #blcTable .order-row .sep { color: #adb5bd; margin: 0 .7rem; }
+    #blcTable .order-row .blc-badge { padding: .1rem .45rem; font-size: .8rem; }
     #blcTable tr.colis-row.collapsed, #blcTable tr.line-row.collapsed { display: none; }
-    #blcTable .line-row td { background: #f8f9fa; padding-top: 2px; padding-bottom: 2px; font-size: .8rem; }
-    #blcTable .line-row .line-title { padding-left: 1.4rem; cursor: pointer; user-select: none; }
+    #blcTable .line-row td { background: #f8f9fa; padding-top: 6px; padding-bottom: 6px; font-size: .85rem; }
+    #blcTable .line-row .line-title { padding-left: 1.6rem; cursor: pointer; user-select: none; }
     #blcTable .line-row .line-title:hover { color: #0d6efd; }
-    #blcTable .line-row .sep { color: #adb5bd; margin: 0 .35rem; }
+    #blcTable .line-row .sep { color: #adb5bd; margin: 0 .6rem; }
     #blcTable tr.colis-row td:nth-child(2) { padding-left: 1.4rem; }
     #blcTable tr.colis-row.selected td { background: #fff3cd; }
     #blcTable .blc-badge { font-family: var(--bs-font-monospace); font-weight: 600; background: #f1f3f5; border: 1px solid #dee2e6; border-radius: .25rem; padding: .05rem .45rem; }
