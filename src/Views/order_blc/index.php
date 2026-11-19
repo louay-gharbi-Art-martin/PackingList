@@ -48,7 +48,8 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     #blcTable .order-row .blc-badge { padding: 0 .35rem; font-size: .75rem; }
     #blcTable tr.colis-row.collapsed, #blcTable tr.line-row.collapsed { display: none; }
     #blcTable .line-row td { background: #f8f9fa; padding-top: 2px; padding-bottom: 2px; font-size: .8rem; }
-    #blcTable .line-row .line-title { padding-left: 1.4rem; }
+    #blcTable .line-row .line-title { padding-left: 1.4rem; cursor: pointer; user-select: none; }
+    #blcTable .line-row .line-title:hover { color: #0d6efd; }
     #blcTable .line-row .sep { color: #adb5bd; margin: 0 .35rem; }
     #blcTable tr.colis-row td:nth-child(2) { padding-left: 1.4rem; }
     #blcTable tr.colis-row.selected td { background: #fff3cd; }
@@ -170,7 +171,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     ?>
                     <tr class="line-row<?= $open ? '' : ' collapsed' ?>">
                         <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
-                        <td colspan="9" class="line-title">
+                        <td colspan="9" class="line-title" title="Cocher / décocher tous les colis de la ligne">
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
                             <?php if ($uniq('of_number') !== ''): ?><span class="sep">|</span>OF <?= htmlspecialchars($uniq('of_number')) ?><?php endif; ?>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
@@ -361,6 +362,12 @@ document.addEventListener('DOMContentLoaded', function () {
     table.querySelectorAll('tr.line-row .line-check').forEach(box => box.addEventListener('change', e => {
         lineRowsOf(e.target.closest('tr')).forEach(r => r.querySelector('.colis-check').checked = e.target.checked);
         refresh();
+    }));
+    // Clic n'importe où sur l'en-tête de ligne : prend (ou relâche) toute la ligne
+    table.querySelectorAll('tr.line-row .line-title').forEach(td => td.addEventListener('click', () => {
+        const box = td.closest('tr').querySelector('.line-check');
+        box.checked = !box.checked;
+        box.dispatchEvent(new Event('change'));
     }));
     // Ouvrir / fermer une commande (clic sur sa ligne), ou toutes : en-têtes de ligne et colis
     const setOpen = (orderRow, open) => {
