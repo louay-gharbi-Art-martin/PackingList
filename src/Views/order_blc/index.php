@@ -178,7 +178,6 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
                         <td colspan="6" class="line-title" title="Cocher / décocher tous les colis de la ligne">
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
-                            <?php if ($uniq('of_number') !== ''): ?><span class="sep">|</span>OF <?= htmlspecialchars($uniq('of_number')) ?><?php endif; ?>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
                             <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
                             <span class="sep">|</span><strong><?= count($lineColis) ?></strong> colis
