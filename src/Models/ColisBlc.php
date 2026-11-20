@@ -186,15 +186,15 @@ class ColisBlc
             if ($others) {
                 if (array_filter($others, fn($r) => (int)$r['site_id'] !== $siteId)) {
                     $pdo->rollBack();
-                    return ['status' => 'duplicate', 'message' => "Le BLC « {$blc} » est déjà utilisé sur un autre site. Un N° de BLC ne peut être utilisé qu'une seule fois."];
+                    return ['status' => 'duplicate', 'message' => "Le pré-BL « {$blc} » est déjà utilisé sur un autre site. Un N° de pré-BL ne peut être utilisé qu'une seule fois."];
                 }
                 if (!$addToExisting) {
                     $pdo->rollBack();
                     $usedOrders = array_values(array_unique(array_filter(array_column($others, 'order_number'), 'strlen')));
                     $usedCps = array_values(array_unique(array_filter(array_map('strval', array_column($others, 'delivery_postal_code')), 'strlen')));
                     $cpNote = $usedCps && $usedCps !== [$deliveryPostalCode]
-                        ? "\nCode postal de livraison actuel : " . implode(', ', $usedCps) . " → il deviendra {$deliveryPostalCode} pour tout le BLC." : '';
-                    return ['status' => 'exists', 'message' => "Le BLC « {$blc} » existe déjà sur " . count($others) . ' colis'
+                        ? "\nCode postal de livraison actuel : " . implode(', ', $usedCps) . " → il deviendra {$deliveryPostalCode} pour tout le pré-BL." : '';
+                    return ['status' => 'exists', 'message' => "Le pré-BL « {$blc} » existe déjà sur " . count($others) . ' colis'
                         . ($usedOrders ? ' (commande ' . implode(', ', $usedOrders) . ')' : '') . '.' . $cpNote];
                 }
             }
@@ -216,12 +216,12 @@ class ColisBlc
             $sync->execute([$deliveryPostalCode, $blc, $deliveryPostalCode]);
             $pdo->commit();
             $ordersLabel = count($orders) === 1 ? "de la commande {$orders[0]}" : (count($orders) > 1 ? 'des commandes ' . implode(', ', $orders) : '');
-            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : BLC « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
-                     . ($replaced ? ", dont {$replaced} qui avaient un autre BLC" : '') . '.', 'count' => count($colisIds), 'replaced' => $replaced];
+            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : pré-BL « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
+                     . ($replaced ? ", dont {$replaced} qui avaient un autre pré-BL" : '') . '.', 'count' => count($colisIds), 'replaced' => $replaced];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log("Erreur ColisBlc::assign: " . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Erreur lors de l\'enregistrement du BLC.'];
+            return ['status' => 'error', 'message' => 'Erreur lors de l\'enregistrement du pré-BL.'];
         }
     }
 

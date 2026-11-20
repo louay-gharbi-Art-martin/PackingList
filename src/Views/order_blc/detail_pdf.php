@@ -9,7 +9,7 @@ $join = fn(array $v) => htmlspecialchars($v ? implode(', ', $v) : '—');
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>BLC AMF <?= htmlspecialchars($blc) ?></title>
+    <title>Pré-BL AMF <?= htmlspecialchars($blc) ?></title>
     <style>
         @page { margin: 12mm 10mm 14mm 10mm; }
         body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 8pt; margin: 0; color: #222; }
@@ -32,7 +32,7 @@ $join = fn(array $v) => htmlspecialchars($v ? implode(', ', $v) : '—');
 <body>
     <div class="head">
         <?php if (!empty($logoBase64)): ?><img src="data:image/jpeg;base64,<?= $logoBase64 ?>" alt="Logo"><?php endif; ?>
-        <h1>BLC AMF <?= htmlspecialchars($blc) ?></h1>
+        <h1>Pré-BL AMF <?= htmlspecialchars($blc) ?></h1>
         <div>Édité le <?= htmlspecialchars($currentDate) ?><?= $site ? ' · site ' . htmlspecialchars($site->name . ' (' . $site->code . ')') : '' ?></div>
     </div>
     <table class="info">

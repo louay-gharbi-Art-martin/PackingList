@@ -93,7 +93,7 @@
                 <th style="width: 4.5%;">N° CDE AMTD</th>
                 <th style="width: 3.5%;">N° ligne</th>
                 <th style="width: 9%;">Réf. interne</th>
-                <th style="width: 5%;">BLC AMF</th>
+                <th style="width: 5%;">Pré-BL AMF</th>
                 <th style="width: 6%;">Client</th>
                 <th style="width: 4.5%;">CP livr.</th>
                 <th style="width: 9%;">Code article</th>

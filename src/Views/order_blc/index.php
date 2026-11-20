@@ -6,7 +6,7 @@ use App\Models\ColisBlc;
 if ($site === null): ?>
     <div class="alert alert-warning">
         <i class="fas fa-exclamation-triangle me-1"></i>
-        Votre compte n'est rattaché à <strong>aucun site</strong> : la saisie des BLC se fait uniquement sur les colis de votre site.
+        Votre compte n'est rattaché à <strong>aucun site</strong> : la saisie des pré-BL se fait uniquement sur les colis de votre site.
         Demandez à un administrateur de vous rattacher à un site (Utilisateurs → Modifier → Site de rattachement).
     </div>
 <?php return; endif;
@@ -88,16 +88,16 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
         </select>
     </div>
     <div class="col-md-2">
-        <label for="blc_status" class="form-label form-label-sm mb-0 small">BLC AMF</label>
+        <label for="blc_status" class="form-label form-label-sm mb-0 small">Pré-BL AMF</label>
         <select name="blc_status" id="blc_status" class="form-select form-select-sm" onchange="this.form.submit();">
             <option value="">Tous les colis</option>
-            <option value="missing" <?= $filters['blc_status'] === 'missing' ? 'selected' : '' ?>>Sans BLC</option>
-            <option value="filled" <?= $filters['blc_status'] === 'filled' ? 'selected' : '' ?>>Avec BLC</option>
+            <option value="missing" <?= $filters['blc_status'] === 'missing' ? 'selected' : '' ?>>Sans pré-BL</option>
+            <option value="filled" <?= $filters['blc_status'] === 'filled' ? 'selected' : '' ?>>Avec pré-BL</option>
         </select>
     </div>
     <div class="col-md-3">
         <label for="q" class="form-label form-label-sm mb-0 small">Recherche</label>
-        <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="Commande, client, CP, colis, OF ou BLC" value="<?= htmlspecialchars($filters['q']) ?>">
+        <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="Commande, client, CP, colis, OF ou pré-BL" value="<?= htmlspecialchars($filters['q']) ?>">
     </div>
     <div class="col-md-<?= $adminSites ? 3 : 4 ?>">
         <button type="submit" class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i> Filtrer</button>
@@ -109,13 +109,13 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     <div>
         <span class="badge bg-dark me-1"><i class="fas fa-industry me-1"></i><?= htmlspecialchars($site->name) ?> (<?= htmlspecialchars($site->code) ?>)</span>
         <strong><?= count($colis) ?></strong> colis · <?= count($orders) ?> commande(s)
-        · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> colis sans BLC</span>
+        · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> colis sans pré-BL</span>
         <?php if ($colis): ?>
         <!-- Apparaît dès qu'un colis est coché, ouvre la popup de saisie du BLC -->
         <span class="blc-fab d-none ms-2" id="blcActionBar">
             <button type="button" class="btn btn-sm btn-primary" id="openBlcModal">
                 <i class="fas fa-tag me-1"></i><strong class="sel-count">0</strong> colis · <span class="sel-dest"></span>
-                <span class="ms-2 ps-2 border-start border-light">Attribuer un BLC</span>
+                <span class="ms-2 ps-2 border-start border-light">Attribuer un pré-BL</span>
             </button>
             <button type="button" class="btn btn-sm btn-light border" id="clearBtn" title="Tout décocher"><i class="fas fa-times"></i></button>
         </span>
@@ -144,7 +144,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <th>Libellé</th>
                     <th class="text-end">Qté</th>
                     <th>PL / palette</th>
-                    <th>BLC AMF</th>
+                    <th>Pré-BL AMF</th>
                 </tr>
             </thead>
             <tbody>
@@ -165,7 +165,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <td class="order-toggle text-end text-nowrap" title="Quantité totale de la commande"><strong><?= $oQtys ? $fmtQty(array_sum($oQtys)) : '' ?></strong></td>
                     <td class="order-toggle"></td>
                     <td class="order-toggle">
-                        <span class="order-blcs"><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du BLC <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans BLC</span><?php endif; ?></span>
+                        <span class="order-blcs"><?php foreach ($blcs as $b): ?><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b) . $siteQs ?>" class="blc-badge me-1" title="Récapitulatif du pré-BL <?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></a><?php endforeach; ?><?php if ($nbWithout): ?><span class="badge bg-warning text-dark"><?= $nbWithout ?> colis sans pré-BL</span><?php endif; ?></span>
                     </td>
                 </tr>
                 <?php foreach ($o['lines'] as $lineNo => $lineColis): ?>
@@ -200,7 +200,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         <td class="small"><?= htmlspecialchars($c['pl_reference']) ?><br><span class="text-muted"><?= htmlspecialchars($c['palette_code']) ?></span></td>
                         <td class="blc-cell">
                             <?php if ($c['blc_amf'] !== null): ?>
-                                <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($c['blc_amf']) . $siteQs ?>" class="blc-badge" title="Récapitulatif du BLC"><?= htmlspecialchars($c['blc_amf']) ?></a><span class="blc-dcp small text-muted ms-1"><?= ($c['delivery_postal_code'] ?? '') !== '' ? 'CP ' . htmlspecialchars($c['delivery_postal_code']) : '' ?></span>
+                                <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($c['blc_amf']) . $siteQs ?>" class="blc-badge" title="Récapitulatif du pré-BL"><?= htmlspecialchars($c['blc_amf']) ?></a><span class="blc-dcp small text-muted ms-1"><?= ($c['delivery_postal_code'] ?? '') !== '' ? 'CP ' . htmlspecialchars($c['delivery_postal_code']) : '' ?></span>
                                 <div class="small text-muted"><?= (new DateTime($c['updated_at']))->format('d/m/Y H:i') ?> · <?= htmlspecialchars($c['updated_by_name'] ?? '') ?></div>
                             <?php else: ?>
                                 <span class="blc-none">Aucun</span>
@@ -218,14 +218,14 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header py-2">
-                    <h5 class="modal-title" id="blcModalTitle"><i class="fas fa-tag me-1"></i>BLC AMF — <span class="sel-dest"></span></h5>
+                    <h5 class="modal-title" id="blcModalTitle"><i class="fas fa-tag me-1"></i>Pré-BL AMF — <span class="sel-dest"></span></h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
                 </div>
                 <div class="modal-body">
                     <p class="mb-1"><strong class="sel-count">0</strong> colis sélectionné(s) :</p>
                     <div class="blc-modal-colis mb-2" id="selColisList"></div>
                     <div class="small text-muted mb-2" id="selCurrentBlc"></div>
-                    <label for="blcInput" class="form-label mb-1">N° de BLC AMF</label>
+                    <label for="blcInput" class="form-label mb-1">N° de pré-BL AMF</label>
                     <input type="text" class="form-control form-control-lg" id="blcInput" maxlength="<?= ColisBlc::MAX_LENGTH ?>" autocomplete="off"
                            inputmode="numeric" pattern="[0-9]{1,<?= ColisBlc::MAX_LENGTH ?>}" placeholder="<?= ColisBlc::MAX_LENGTH ?> chiffres max, puis Entrée">
                     <div class="invalid-feedback">Chiffres uniquement (<?= ColisBlc::MAX_LENGTH ?> max) : pas de lettre, d'espace ni de symbole.</div>
@@ -240,7 +240,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                     <div class="small mt-2" id="blcMsg"></div>
                 </div>
                 <div class="modal-footer py-2 justify-content-between">
-                    <button type="button" class="btn btn-sm btn-outline-danger" id="removeBtn"><i class="fas fa-eraser me-1"></i>Retirer le BLC</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="removeBtn"><i class="fas fa-eraser me-1"></i>Retirer le pré-BL</button>
                     <div>
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
                         <button type="button" class="btn btn-success" id="assignBtn"><i class="fas fa-check me-1"></i>Confirmer le CP et attribuer</button>
@@ -282,8 +282,8 @@ document.addEventListener('DOMContentLoaded', function () {
         cpInput.classList.toggle('is-invalid', proposed !== '' && !isValidCp(normCp(proposed)));
         let hint = labels.length === 0 ? 'Aucun code postal sur les étiquettes : saisissez-le.'
                  : labels.length === 1 ? 'Code postal de l\'étiquette : ' + labels[0]
-                 : '⚠ Plusieurs codes postaux sur les étiquettes (' + labels.join(', ') + ') : saisissez le code de livraison du BLC.';
-        if (confirmed.length === 1) hint += ' · déjà confirmé sur le BLC : ' + confirmed[0];
+                 : '⚠ Plusieurs codes postaux sur les étiquettes (' + labels.join(', ') + ') : saisissez le code de livraison du pré-BL.';
+        if (confirmed.length === 1) hint += ' · déjà confirmé sur le pré-BL : ' + confirmed[0];
         if (proposed !== '' && !isValidCp(normCp(proposed))) hint += ' · ⚠ code étiquette incorrect, corrigez-le.';
         else if (/^[0-9]{4}$/.test(proposed)) hint += ' · ⚠ 4 chiffres : 0 initial manquant ou adresse à l\'étranger ? Vérifiez.';
         cpHint.textContent = hint;
@@ -307,7 +307,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const lineRowsOf = lineRow => blockOf(lineRow, ['order-row', 'line-row']);
     const escapeHtml = s => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     // Badge BLC cliquable vers son récapitulatif
-    const blcLink = (b, cls = '') => '<a href="' + baseUrlBlc + '/commandes-blc/detail?blc=' + encodeURIComponent(b) + siteQs + '" class="blc-badge ' + cls + '" title="Récapitulatif du BLC">' + escapeHtml(b) + '</a>';
+    const blcLink = (b, cls = '') => '<a href="' + baseUrlBlc + '/commandes-blc/detail?blc=' + encodeURIComponent(b) + siteQs + '" class="blc-badge ' + cls + '" title="Récapitulatif du pré-BL">' + escapeHtml(b) + '</a>';
 
     function refresh() {
         const sel = selectedRows();
@@ -321,7 +321,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const blcs = [...new Set(list.map(r => r.dataset.blc).filter(b => b !== ''))];
             const without = list.filter(r => r.dataset.blc === '').length;
             or.querySelector('.order-blcs').innerHTML = blcs.map(b => blcLink(b, 'me-1')).join('')
-                + (without ? '<span class="badge bg-warning text-dark">' + without + ' colis sans BLC</span>' : '');
+                + (without ? '<span class="badge bg-warning text-dark">' + without + ' colis sans pré-BL</span>' : '');
         });
         table.querySelectorAll('tr.line-row').forEach(lr => {
             const list = lineRowsOf(lr); const n = list.filter(r => r.querySelector('.colis-check').checked).length;
@@ -338,7 +338,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const current = [...new Set(sel.map(r => r.dataset.blc).filter(b => b !== ''))];
         const nbWith = sel.filter(r => r.dataset.blc !== '').length;
         document.getElementById('selCurrentBlc').textContent = nbWith
-            ? nbWith + ' colis ont déjà un BLC (' + current.join(', ') + ') : il sera remplacé.' : 'Aucun de ces colis n\'a encore de BLC.';
+            ? nbWith + ' colis ont déjà un pré-BL (' + current.join(', ') + ') : il sera remplacé.' : 'Aucun de ces colis n\'a encore de pré-BL.';
         assignBtn.disabled = sel.length === 0;
         removeBtn.disabled = !sel.some(r => r.dataset.blc !== '');
         document.getElementById('missingCount').textContent = rows.filter(r => r.dataset.blc === '').length;
@@ -406,7 +406,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     return sel;
                 }
                 // BLC déjà attribué à d'autres colis du site : ajout au groupe existant après confirmation
-                if (data.confirm_add && window.confirm(data.error + '\n\nCe BLC existe déjà : ajouter ces colis ?')) {
+                if (data.confirm_add && window.confirm(data.error + '\n\nCe pré-BL existe déjà : ajouter ces colis ?')) {
                     return send(url, Object.assign({}, extra, { add_to_existing: '1' }));
                 }
                 msg.className = 'small mt-2 text-danger fw-semibold';
@@ -461,7 +461,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     removeBtn.addEventListener('click', () => {
         const n = selectedRows().filter(r => r.dataset.blc !== '').length;
-        if (!confirm('Retirer le BLC de ' + n + ' colis ?')) return;
+        if (!confirm('Retirer le pré-BL de ' + n + ' colis ?')) return;
         send('/commandes-blc/remove', {}).then(sel => {
             if (!sel) return;
             sel.forEach(r => { r.dataset.blc = ''; r.dataset.dcp = ''; r.querySelector('.blc-cell').innerHTML = '<span class="blc-none">Aucun</span>'; r.querySelector('.colis-check').checked = false; });

@@ -26,7 +26,7 @@ $list = fn(array $values) => $values ? htmlspecialchars(implode(', ', $values)) 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc?q=<?= urlencode($summary['orders'][0] ?? '') . $siteQs ?>" class="btn btn-sm btn-outline-secondary no-print me-2"><i class="fas fa-arrow-left"></i> Retour</a>
-        <span class="text-muted">BLC AMF</span> <span class="blc-title"><?= htmlspecialchars($blc) ?></span>
+        <span class="text-muted">Pré-BL AMF</span> <span class="blc-title"><?= htmlspecialchars($blc) ?></span>
     </div>
     <div class="no-print d-flex gap-2">
         <button type="button" class="btn btn-sm btn-outline-dark" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
