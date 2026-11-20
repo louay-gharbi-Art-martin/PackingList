@@ -42,8 +42,8 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     #blcTable .order-row td { background: #eef2f7; border-top: 2px solid #c5cfdb; padding-top: 9px; padding-bottom: 9px; font-size: .9rem; }
     #blcTable .order-row .order-toggle { cursor: pointer; user-select: none; }
     #blcTable .order-row .order-toggle:hover { color: #0d6efd; }
-    #blcTable .order-row .chevron { display: inline-block; width: 1em; transition: transform .15s; color: #6c757d; }
-    #blcTable .order-row.open .chevron { transform: rotate(90deg); }
+    #blcTable .order-row .chevron, #blcTable .line-row .chevron { display: inline-block; width: 1em; transition: transform .15s; color: #6c757d; }
+    #blcTable .order-row.open .chevron, #blcTable .line-row.open .chevron { transform: rotate(90deg); }
     #blcTable .order-row .sep { color: #adb5bd; margin: 0 .7rem; }
     #blcTable .order-row .blc-badge { padding: .1rem .45rem; font-size: .8rem; }
     #blcTable tr.colis-row.collapsed, #blcTable tr.line-row.collapsed { display: none; }
@@ -173,9 +173,10 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         $uniq = fn($k) => implode(', ', array_values(array_unique(array_filter(array_map(fn($c) => (string)($c[$k] ?? ''), $lineColis), fn($v) => $v !== ''))));
                         $qtys = array_filter(array_column($lineColis, 'quantity'), 'is_numeric');
                     ?>
-                    <tr class="line-row<?= $open ? '' : ' collapsed' ?>">
+                    <tr class="line-row<?= $open ? ' open' : ' collapsed' ?>">
                         <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
-                        <td colspan="5" class="line-title" title="Cocher / décocher tous les colis de la ligne">
+                        <td colspan="5" class="line-title" title="Ouvrir / fermer les colis de la ligne">
+                            <span class="chevron"><i class="fas fa-chevron-right"></i></span>
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
                             <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
@@ -365,22 +366,25 @@ document.addEventListener('DOMContentLoaded', function () {
         lineRowsOf(e.target.closest('tr')).forEach(r => r.querySelector('.colis-check').checked = e.target.checked);
         refresh();
     }));
-    // Clic n'importe où sur l'en-tête de ligne : prend (ou relâche) toute la ligne
-    table.querySelectorAll('tr.line-row .line-title').forEach(td => td.addEventListener('click', () => {
-        const box = td.closest('tr').querySelector('.line-check');
-        box.checked = !box.checked;
-        box.dispatchEvent(new Event('change'));
-    }));
-    // Ouvrir / fermer une commande (clic sur sa ligne), ou toutes : en-têtes de ligne et colis
-    const setOpen = (orderRow, open) => {
-        orderRow.classList.toggle('open', open);
-        blockOf(orderRow, ['order-row']).forEach(r => r.classList.toggle('collapsed', !open));
+    // Deux niveaux : la commande s'ouvre sur ses lignes, chaque ligne s'ouvre sur ses colis
+    const linesOf = orderRow => blockOf(orderRow, ['order-row']).filter(r => r.classList.contains('line-row'));
+    const setLineOpen = (lineRow, open) => {
+        lineRow.classList.toggle('open', open);
+        lineRowsOf(lineRow).forEach(r => r.classList.toggle('collapsed', !open));
     };
+    // Ouvrir une commande affiche ses lignes (colis fermés) ; la fermer masque lignes et colis
+    const setOpen = (orderRow, open, withColis = false) => {
+        orderRow.classList.toggle('open', open);
+        linesOf(orderRow).forEach(lr => { lr.classList.toggle('collapsed', !open); setLineOpen(lr, open && withColis); });
+    };
+    table.querySelectorAll('tr.line-row .line-title').forEach(td => td.addEventListener('click', () => {
+        const lr = td.closest('tr'); setLineOpen(lr, !lr.classList.contains('open'));
+    }));
     table.querySelectorAll('tr.order-row .order-toggle').forEach(td => td.addEventListener('click', e => {
-        if (e.target.closest('a')) return; // clic sur un BLC : ouvre son récapitulatif, pas la commande
+        if (e.target.closest('a')) return; // clic sur un pré-BL : ouvre son récapitulatif, pas la commande
         const or = td.closest('tr'); setOpen(or, !or.classList.contains('open'));
     }));
-    document.getElementById('expandAll').addEventListener('click', () => table.querySelectorAll('tr.order-row').forEach(or => setOpen(or, true)));
+    document.getElementById('expandAll').addEventListener('click', () => table.querySelectorAll('tr.order-row').forEach(or => setOpen(or, true, true)));
     document.getElementById('collapseAll').addEventListener('click', () => table.querySelectorAll('tr.order-row').forEach(or => setOpen(or, false)));
 
     document.getElementById('clearBtn').addEventListener('click', () => { rows.forEach(r => r.querySelector('.colis-check').checked = false); msg.textContent = ''; refresh(); });
