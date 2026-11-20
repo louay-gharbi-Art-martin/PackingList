@@ -186,15 +186,15 @@ class ColisBlc
             if ($others) {
                 if (array_filter($others, fn($r) => (int)$r['site_id'] !== $siteId)) {
                     $pdo->rollBack();
-                    return ['status' => 'duplicate', 'message' => "Le pré-BL « {$blc} » est déjà utilisé sur un autre site. Un N° de pré-BL ne peut être utilisé qu'une seule fois."];
+                    return ['status' => 'duplicate', 'message' => "Le BL Tunisie « {$blc} » est déjà utilisé sur un autre site. Un N° de BL Tunisie ne peut être utilisé qu'une seule fois."];
                 }
                 if (!$addToExisting) {
                     $pdo->rollBack();
                     $usedOrders = array_values(array_unique(array_filter(array_column($others, 'order_number'), 'strlen')));
                     $usedCps = array_values(array_unique(array_filter(array_map('strval', array_column($others, 'delivery_postal_code')), 'strlen')));
                     $cpNote = $usedCps && $usedCps !== [$deliveryPostalCode]
-                        ? "\nCode postal de livraison actuel : " . implode(', ', $usedCps) . " → il deviendra {$deliveryPostalCode} pour tout le pré-BL." : '';
-                    return ['status' => 'exists', 'message' => "Le pré-BL « {$blc} » existe déjà sur " . count($others) . ' colis'
+                        ? "\nCode postal de livraison actuel : " . implode(', ', $usedCps) . " → il deviendra {$deliveryPostalCode} pour tout le BL Tunisie." : '';
+                    return ['status' => 'exists', 'message' => "Le BL Tunisie « {$blc} » existe déjà sur " . count($others) . ' colis'
                         . ($usedOrders ? ' (commande ' . implode(', ', $usedOrders) . ')' : '') . '.' . $cpNote];
                 }
             }
@@ -214,14 +214,17 @@ class ColisBlc
             // Un seul code postal de livraison par BLC : les colis déjà dans ce BLC prennent le code confirmé.
             $sync = $pdo->prepare("UPDATE blc_amf SET delivery_postal_code = ? WHERE blc_amf = ? AND NOT (delivery_postal_code <=> ?)");
             $sync->execute([$deliveryPostalCode, $blc, $deliveryPostalCode]);
+            // N° de BL Tunisie recopié sur le colis (colonne colis.bl_tunisie), dans la même transaction.
+            $in = implode(',', array_fill(0, count($colisIds), '?'));
+            $pdo->prepare("UPDATE colis SET bl_tunisie = ? WHERE id IN ($in)")->execute(array_merge([$blc], $colisIds));
             $pdo->commit();
             $ordersLabel = count($orders) === 1 ? "de la commande {$orders[0]}" : (count($orders) > 1 ? 'des commandes ' . implode(', ', $orders) : '');
-            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : pré-BL « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
-                     . ($replaced ? ", dont {$replaced} qui avaient un autre pré-BL" : '') . '.', 'count' => count($colisIds), 'replaced' => $replaced];
+            return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : BL Tunisie « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
+                     . ($replaced ? ", dont {$replaced} qui avaient un autre BL Tunisie" : '') . '.', 'count' => count($colisIds), 'replaced' => $replaced];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log("Erreur ColisBlc::assign: " . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Erreur lors de l\'enregistrement du pré-BL.'];
+            return ['status' => 'error', 'message' => 'Erreur lors de l\'enregistrement du BL Tunisie.'];
         }
     }
 
@@ -234,16 +237,23 @@ class ColisBlc
         $colisIds = self::cleanIds($colisIds);
         if (!$colisIds) return 0;
         $in = implode(',', array_fill(0, count($colisIds), '?'));
+        $pdo = getPDO();
         try {
-            $stmt = getPDO()->prepare("DELETE cb FROM blc_amf cb
-                                       JOIN colis c ON c.id = cb.colis_id
-                                       LEFT JOIN colis par ON par.id = c.parent_colis_id
-                                       JOIN palettes p ON p.id = COALESCE(c.palette_id, par.palette_id)
-                                       JOIN packing_lists pl ON pl.id = p.packing_list_id
-                                       WHERE cb.colis_id IN ($in) AND pl.site_id = ?");
-            $stmt->execute(array_merge($colisIds, [$siteId]));
-            return $stmt->rowCount();
+            $pdo->beginTransaction();
+            // Colis du site uniquement : la colonne colis.bl_tunisie est vidée en même temps que le BL est retiré.
+            $mine = $pdo->prepare("SELECT c.id " . self::FROM . " WHERE c.id IN ($in) AND pl.site_id = ? FOR UPDATE");
+            $mine->execute(array_merge($colisIds, [$siteId]));
+            $ids = array_map('intval', $mine->fetchAll(PDO::FETCH_COLUMN));
+            if (!$ids) { $pdo->commit(); return 0; }
+            $inMine = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare("DELETE FROM blc_amf WHERE colis_id IN ($inMine)");
+            $stmt->execute($ids);
+            $removed = $stmt->rowCount();
+            $pdo->prepare("UPDATE colis SET bl_tunisie = NULL WHERE id IN ($inMine) AND bl_tunisie IS NOT NULL")->execute($ids);
+            $pdo->commit();
+            return $removed;
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             error_log("Erreur ColisBlc::remove: " . $e->getMessage());
             return false;
         }

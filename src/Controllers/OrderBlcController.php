@@ -57,7 +57,7 @@ class OrderBlcController extends BaseController
         $this->authorize('order_blc_manage');
         $siteId = $this->workSiteId($request);
         if ($siteId === null) {
-            return $this->view('order_blc/index.php', ['pageTitle' => 'Pré-BL AMF', 'site' => null]);
+            return $this->view('order_blc/index.php', ['pageTitle' => 'BL Tunisie', 'site' => null]);
         }
 
         $weeks = ColisBlc::getShipWeeks($siteId);
@@ -88,7 +88,7 @@ class OrderBlcController extends BaseController
 
         $colis = ColisBlc::getColis($siteId, $filters);
         return $this->view('order_blc/index.php', [
-            'pageTitle' => 'Pré-BL AMF',
+            'pageTitle' => 'BL Tunisie',
             'site' => Site::findById($siteId),
             'colis' => $colis,
             'filters' => $filters,
@@ -112,10 +112,10 @@ class OrderBlcController extends BaseController
         }
         $blc = trim((string)$request->post('blc_amf', ''));
         if ($blc === '') {
-            return Response::json(['error' => 'Saisissez un N° de pré-BL.'], 400);
+            return Response::json(['error' => 'Saisissez un N° de BL Tunisie.'], 400);
         }
         if (!ColisBlc::isValidNumber($blc)) {
-            return Response::json(['error' => "N° de pré-BL invalide : " . ColisBlc::MAX_LENGTH . " chiffres maximum, sans lettre ni symbole."], 400);
+            return Response::json(['error' => "N° de BL Tunisie invalide : " . ColisBlc::MAX_LENGTH . " chiffres maximum, sans lettre ni symbole."], 400);
         }
 
         // Code postal de livraison confirmé (ou corrigé) dans la popup : obligatoire, un seul par BLC.
@@ -145,7 +145,7 @@ class OrderBlcController extends BaseController
         if ($detail === null) {
             return $this->redirect('/commandes-blc');
         }
-        return $this->view('order_blc/detail.php', ['pageTitle' => 'Pré-BL AMF ' . $detail['blc'],
+        return $this->view('order_blc/detail.php', ['pageTitle' => 'BL Tunisie ' . $detail['blc'],
             'siteParam' => $this->isGlobalAdmin() ? $this->workSiteId($request) : null] + $detail);
     }
 
@@ -157,9 +157,9 @@ class OrderBlcController extends BaseController
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle(mb_substr('Pré-BL ' . preg_replace('#[\\\\/?*\[\]:]#', '_', $blc), 0, 31));
+        $sheet->setTitle(mb_substr('BL Tunisie ' . preg_replace('#[\\\\/?*\[\]:]#', '_', $blc), 0, 31));
         $rows = [
-            ['Pré-BL AMF ' . ExportSanitizer::cell($blc)],
+            ['BL Tunisie ' . ExportSanitizer::cell($blc)],
             ['Commande', ExportSanitizer::cell(implode(', ', $s['orders']))],
             ['Client', ExportSanitizer::cell(implode(', ', $s['clients']))],
             ['Code postal de livraison', ExportSanitizer::cell(implode(', ', $s['delivery_postal_codes']) ?: 'non confirmé')],
@@ -234,14 +234,14 @@ class OrderBlcController extends BaseController
         $siteId = $this->workSiteId($request);
         $detail = ($blc !== '' && $siteId !== null) ? ColisBlc::getBlcDetail($blc, $siteId) : null;
         if ($detail === null) {
-            $this->flash(FLASH_ERROR, $siteId === null ? 'Votre compte n\'est rattaché à aucun site.' : "Pré-BL AMF « {$blc} » introuvable sur votre site.");
+            $this->flash(FLASH_ERROR, $siteId === null ? 'Votre compte n\'est rattaché à aucun site.' : "BL Tunisie « {$blc} » introuvable sur votre site.");
         }
         return $detail;
     }
 
     private function blcFilename(string $blc): string
     {
-        return 'Pre-BL_AMF_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $blc) . '_' . date('Ymd_His');
+        return 'BL_Tunisie_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $blc) . '_' . date('Ymd_His');
     }
 
     /** Retrait AJAX du BLC des colis cochés. */
@@ -253,8 +253,8 @@ class OrderBlcController extends BaseController
         }
         $removed = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId);
         if ($removed === false) {
-            return Response::json(['error' => 'Erreur lors du retrait du pré-BL.'], 500);
+            return Response::json(['error' => 'Erreur lors du retrait du BL Tunisie.'], 500);
         }
-        return Response::json(['success' => true, 'message' => "Pré-BL retiré de {$removed} colis."]);
+        return Response::json(['success' => true, 'message' => "BL Tunisie retiré de {$removed} colis."]);
     }
 }

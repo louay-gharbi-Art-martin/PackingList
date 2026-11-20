@@ -70,7 +70,7 @@ function isActiveLink(string $linkPath, string $currentActivePath, bool $exactMa
                     <li><a href="<?= htmlspecialchars($baseUrl) ?>/theoretical-exports" class="<?= isActiveLink('/theoretical-exports', $activePath) ?>"><i class="fas fa-file-import"></i> <span>Import/Suivi Théorique</span></a></li>
                     <?php endif; ?>
                     <?php if (App\Lib\Auth::can('order_blc_manage')): ?>
-                    <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="<?= isActiveLink('/commandes-blc', $activePath) ?>"><i class="fas fa-file-invoice"></i> <span>Pré-BL AMF</span></a></li>
+                    <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="<?= isActiveLink('/commandes-blc', $activePath) ?>"><i class="fas fa-file-invoice"></i> <span>BL Tunisie</span></a></li>
                     <?php endif; ?>
                 <?php endif; ?>
 

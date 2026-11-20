@@ -51,7 +51,7 @@ $isActive = $status !== null;
                 <ul class="mb-0">
                     <li>Les <strong>administrateurs</strong> continuent d'utiliser l'application normalement ; un bandeau orange rappelle que la maintenance est active.</li>
                     <li>Les <strong>autres utilisateurs</strong> voient une page « Application en maintenance » avec votre message, quelle que soit la page demandée.</li>
-                    <li>Les <strong>requêtes en arrière-plan</strong> (scan de colis, saisie pré-BL…) reçoivent une erreur 503 : rien n'est enregistré.</li>
+                    <li>Les <strong>requêtes en arrière-plan</strong> (scan de colis, saisie BL Tunisie…) reçoivent une erreur 503 : rien n'est enregistré.</li>
                     <li>La page de <strong>connexion</strong> reste accessible pour qu'un administrateur puisse se connecter.</li>
                     <li>L'état est stocké dans <code>storage/maintenance.json</code> : le blocage fonctionne même si la base de données est arrêtée. En urgence, supprimer ce fichier rouvre l'application.</li>
                 </ul>
