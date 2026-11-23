@@ -48,6 +48,7 @@ use App\Controllers\SiteController;
 use App\Controllers\ReceptionController;
 use App\Controllers\ClientPaletteController;
 use App\Controllers\OrderBlcController;
+use App\Controllers\PreBlAmfController;
 use App\Controllers\ProfileController;
 use App\Controllers\MaintenanceController;
 use App\Lib\Maintenance;
@@ -194,13 +195,18 @@ $router->get('/receptions/client-packing/export/xlsx', [ReceptionController::cla
 $router->get('/receptions/client-packing/export/pdf', [ReceptionController::class, 'exportClientPackingPdf']);
 $router->get('/receptions/{id}/export/xlsx', [ReceptionController::class, 'exportReportXlsx']);
 
-// BLC AMF (saisie par colis)
+// BL Tunisie (saisie par colis, table ordre_bl)
 $router->get('/commandes-blc', [OrderBlcController::class, 'index']);
 $router->post('/commandes-blc/assign', [OrderBlcController::class, 'assignAjax']);
 $router->post('/commandes-blc/remove', [OrderBlcController::class, 'removeAjax']);
 $router->get('/commandes-blc/detail', [OrderBlcController::class, 'detail']);           // ?blc=N° de BLC
 $router->get('/commandes-blc/detail/xlsx', [OrderBlcController::class, 'detailXlsx']);
 $router->get('/commandes-blc/detail/pdf', [OrderBlcController::class, 'detailPdf']);
+
+// Pré-BL AMF (regroupe des BL Tunisie ; site AMF et administrateurs)
+$router->get('/pre-bl-amf', [PreBlAmfController::class, 'index']);
+$router->post('/pre-bl-amf/assign', [PreBlAmfController::class, 'assignAjax']);
+$router->post('/pre-bl-amf/remove', [PreBlAmfController::class, 'removeAjax']);
 
 // Palettes client (expédition France -> client)
 $router->get('/client-palettes', [ClientPaletteController::class, 'index']);

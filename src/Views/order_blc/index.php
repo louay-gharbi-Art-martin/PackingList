@@ -202,11 +202,10 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         <td class="blc-cell">
                             <?php if ($c['blc_amf'] !== null): ?>
                                 <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($c['blc_amf']) . $siteQs ?>" class="blc-badge" title="Récapitulatif du BL Tunisie"><?= htmlspecialchars($c['blc_amf']) ?></a><span class="blc-dcp small text-muted ms-1"><?= ($c['delivery_postal_code'] ?? '') !== '' ? 'CP ' . htmlspecialchars($c['delivery_postal_code']) : '' ?></span>
-                                <div class="small text-muted"><?= (new DateTime($c['updated_at']))->format('d/m/Y H:i') ?> · <?= htmlspecialchars($c['updated_by_name'] ?? '') ?></div>
+                                <?php if ($c['updated_at']): ?><div class="small text-muted"><?= (new DateTime($c['updated_at']))->format('d/m/Y H:i') ?> · <?= htmlspecialchars($c['updated_by_name'] ?? '') ?></div><?php endif; ?>
                             <?php else: ?>
                                 <span class="blc-none">Aucun</span>
-                            <?php endif; ?>
-                        </td>
+                            <?php endif; ?>                        </td>
                     </tr>
                 <?php endforeach; ?>
                 <?php endforeach; ?>
@@ -407,6 +406,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     msg.textContent = '';
                     modal.hide();
                     notify(data.message, 'success');
+                    sel.data = data; // réponse du serveur (ex. colis réellement modifiés)
                     return sel;
                 }
                 // BLC déjà attribué à d'autres colis du site : ajout au groupe existant après confirmation
@@ -468,7 +468,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!confirm('Retirer le BL Tunisie de ' + n + ' colis ?')) return;
         send('/commandes-blc/remove', {}).then(sel => {
             if (!sel) return;
-            sel.forEach(r => { r.dataset.blc = ''; r.dataset.dcp = ''; r.querySelector('.blc-cell').innerHTML = '<span class="blc-none">Aucun</span>'; r.querySelector('.colis-check').checked = false; });
+            // Seuls les colis réellement libérés (ceux déjà dans un pré-BL AMF restent tels quels)
+            const done = new Set((sel.data.removed_ids || []).map(String));
+            sel.filter(r => done.has(r.dataset.id)).forEach(r => { r.dataset.blc = ''; r.dataset.dcp = ''; r.querySelector('.blc-cell').innerHTML = '<span class="blc-none">Aucun</span>'; r.querySelector('.colis-check').checked = false; });
             refresh();
         });
     });

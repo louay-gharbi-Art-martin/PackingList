@@ -251,10 +251,15 @@ class OrderBlcController extends BaseController
         if (($siteId = $this->workSiteId($request)) === null) {
             return Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403);
         }
-        $removed = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId);
-        if ($removed === false) {
+        $result = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId);
+        if ($result === false) {
             return Response::json(['error' => 'Erreur lors du retrait du BL Tunisie.'], 500);
         }
-        return Response::json(['success' => true, 'message' => "BL Tunisie retiré de {$removed} colis."]);
+        if ($result['removed'] === 0 && $result['locked'] > 0) {
+            return Response::json(['error' => "Ces {$result['locked']} colis sont déjà dans un pré-BL AMF : leur BL Tunisie ne peut pas être retiré. Retirez d'abord le pré-BL AMF."], 409);
+        }
+        return Response::json(['success' => true, 'removed_ids' => $result['removed_ids'],
+            'message' => "BL Tunisie retiré de {$result['removed']} colis."
+                . ($result['locked'] ? " {$result['locked']} colis déjà dans un pré-BL AMF n'ont pas été modifiés." : '')]);
     }
 }

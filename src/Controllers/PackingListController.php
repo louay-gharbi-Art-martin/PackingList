@@ -604,7 +604,7 @@ class PackingListController extends BaseController
             'N°CDE AMTD',
             'N°Ligne',
             'Réf. interne',
-            'BL Tunisie',
+            'BL Tunisie / Pré-BL AMF',
             'Client',
             'Code postal livraison',
             'Code article',

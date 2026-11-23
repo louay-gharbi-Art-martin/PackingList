@@ -8,16 +8,18 @@ use PDOException;
 use DateTime;
 
 /**
- * BLC AMF attribué colis par colis : on coche des colis et on leur donne un BLC commun.
- * - Un colis a au plus un BLC ; une commande peut avoir plusieurs BLC ; un BLC peut regrouper plusieurs commandes.
+ * BL Tunisie attribué colis par colis (table ordre_bl, colonne bl_tunisie) : on coche des colis et on leur donne un BL commun.
+ * - Un colis a au plus un BL Tunisie ; une commande peut avoir plusieurs BL ; un BL peut regrouper plusieurs commandes.
  * - Un utilisateur ne voit et ne modifie que les colis des Packing Lists de son site.
- * Colis concernés : colis produits (simples ou fils de groupage) ; les colis parents (groupages) n'ont pas de BLC.
+ * - Le code postal de livraison est confirmé à la saisie du BL Tunisie (un seul par BL).
+ * - Un colis déjà rattaché à un pré-BL AMF (ordre_bl.pre_bl_amf, voir PreBlAmf) ne peut plus changer de BL Tunisie.
+ * Colis concernés : colis produits (simples ou fils de groupage) ; les colis parents (groupages) n'ont pas de BL.
  */
 class ColisBlc
 {
     public const MAX_LENGTH = 6;
 
-    /** Un N° de BLC AMF est un nombre : chiffres uniquement (6 max), sans lettre ni symbole. */
+    /** Un N° de BL (Tunisie ou pré-BL AMF) est un nombre : chiffres uniquement (6 max), sans lettre ni symbole. */
     public static function isValidNumber(string $blc): bool
     {
         return preg_match('/^[0-9]{1,' . self::MAX_LENGTH . '}$/', $blc) === 1;
@@ -50,9 +52,10 @@ class ColisBlc
 
     /**
      * Colis du site, groupés par commande (tri : expédition récente, commande, ligne, colis).
+     * Clé 'blc_amf' = N° de BL Tunisie du colis (nom historique gardé pour la vue), 'pre_bl_amf' = son pré-BL AMF éventuel.
      * @param array $filters date_from, date_to (Y-m-d, date d'expédition de la PL),
-     *                       q (commande, client, code postal, colis, OF, BLC), blc_status ('' | 'missing' | 'filled'),
-     *                       blc (N° de BLC exact : colis de ce BLC uniquement)
+     *                       q (commande, client, code postal, colis, OF, BL Tunisie, pré-BL), blc_status ('' | 'missing' | 'filled'),
+     *                       blc (N° de BL Tunisie exact : colis de ce BL uniquement)
      */
     public static function getColis(int $siteId, array $filters = []): array
     {
@@ -62,23 +65,24 @@ class ColisBlc
         if (!empty($filters['date_to']))   { $where[] = "pl.ship_date <= :dto";   $params[':dto'] = $filters['date_to']; }
         if (($filters['q'] ?? '') !== '') {
             $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
-            $cols = ['c.order_number', 'c.client_name', 'c.postal_code', 'c.package_number', 'c.of_number', 'cb.blc_amf'];
+            $cols = ['c.order_number', 'c.client_name', 'c.postal_code', 'c.package_number', 'c.of_number', 'ob.bl_tunisie', 'ob.pre_bl_amf'];
             $or = [];
             foreach ($cols as $i => $col) { $or[] = "$col LIKE :q$i"; $params[":q$i"] = $like; }
             $where[] = '(' . implode(' OR ', $or) . ')';
         }
-        if (($filters['blc_status'] ?? '') === 'missing') $where[] = "cb.blc_amf IS NULL";
-        if (($filters['blc_status'] ?? '') === 'filled')  $where[] = "cb.blc_amf IS NOT NULL";
-        if (($filters['blc'] ?? '') !== '') { $where[] = "cb.blc_amf = :blc"; $params[':blc'] = $filters['blc']; }
+        if (($filters['blc_status'] ?? '') === 'missing') $where[] = "ob.bl_tunisie IS NULL";
+        if (($filters['blc_status'] ?? '') === 'filled')  $where[] = "ob.bl_tunisie IS NOT NULL";
+        if (($filters['blc'] ?? '') !== '') { $where[] = "ob.bl_tunisie = :blc"; $params[':blc'] = $filters['blc']; }
 
         $sql = "SELECT c.id, c.package_number, par.package_number AS groupage_number, c.order_number, c.line_number,
                        TRIM(COALESCE(c.client_name, '')) AS client_name, TRIM(COALESCE(c.postal_code, '')) AS postal_code,
                        c.of_number, c.internal_reference, c.article_reference, c.label, c.sku, c.quantity, c.unit,
                        pl.reference AS pl_reference, pl.ship_date, p.code AS palette_code,
-                       cb.blc_amf, cb.delivery_postal_code, cb.updated_at, u.username AS updated_by_name
+                       ob.bl_tunisie AS blc_amf, ob.pre_bl_amf, ob.delivery_postal_code,
+                       ob.bl_tunisie_at AS updated_at, u.username AS updated_by_name
                 " . self::FROM . "
-                LEFT JOIN blc_amf cb ON cb.colis_id = c.id
-                LEFT JOIN users u ON u.id = cb.updated_by_user_id
+                LEFT JOIN ordre_bl ob ON ob.colis_id = c.id
+                LEFT JOIN users u ON u.id = ob.bl_tunisie_by_user_id
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY pl.ship_date DESC, c.order_number DESC, c.line_number + 0, c.line_number, c.package_number";
         try {
@@ -92,8 +96,8 @@ class ColisBlc
     }
 
     /**
-     * Récapitulatif d'un BLC sur le site : colis + synthèse (commande, client, quantités, PL, palettes, saisie).
-     * @return array|null ['blc', 'lines', 'summary'] ou null si aucun colis du site ne porte ce BLC
+     * Récapitulatif d'un BL Tunisie sur le site : colis + synthèse (commande, client, quantités, PL, palettes, saisie).
+     * @return array|null ['blc', 'lines', 'summary'] ou null si aucun colis du site ne porte ce BL
      */
     public static function getBlcDetail(string $blc, int $siteId): ?array
     {
@@ -103,7 +107,7 @@ class ColisBlc
         usort($lines, fn($a, $b) => [(string)$a['order_number'], (int)$a['line_number'], (string)$a['line_number'], $a['package_number']]
                                 <=> [(string)$b['order_number'], (int)$b['line_number'], (string)$b['line_number'], $b['package_number']]);
         $distinct = fn(string $key) => array_values(array_unique(array_filter(array_map(fn($l) => (string)($l[$key] ?? ''), $lines), 'strlen')));
-        $dates = array_column($lines, 'updated_at');
+        $dates = array_filter(array_column($lines, 'updated_at'));
         return [
             'blc' => $blc,
             'lines' => $lines,
@@ -119,8 +123,8 @@ class ColisBlc
                 'palette_codes' => $distinct('palette_code'),
                 'ship_dates' => $distinct('ship_date'),
                 'users' => $distinct('updated_by_name'),
-                'first_at' => min($dates),
-                'last_at' => max($dates),
+                'first_at' => $dates ? min($dates) : null,
+                'last_at' => $dates ? max($dates) : null,
             ],
         ];
     }
@@ -153,11 +157,12 @@ class ColisBlc
     }
 
     /**
-     * Attribue le BLC aux colis donnés (remplace leur BLC éventuel).
+     * Attribue le BL Tunisie aux colis donnés (remplace leur BL Tunisie éventuel).
      * Le N° est unique tous sites confondus : s'il est déjà porté par d'autres colis de ce site, il faut $addToExisting
      * (ajout confirmé au groupe existant) ; s'il est porté par des colis d'un autre site, c'est toujours refusé.
-     * $deliveryPostalCode : code postal de livraison confirmé, appliqué à TOUT le BLC (un seul code par BLC).
-     * @return array ['status' => ok|invalid|exists|duplicate|error, 'message' => string, 'count' => int, 'replaced' => int]
+     * Refusé aussi si un colis sélectionné, ou le BL visé, est déjà rattaché à un pré-BL AMF.
+     * $deliveryPostalCode : code postal de livraison confirmé, appliqué à TOUT le BL (un seul code par BL).
+     * @return array ['status' => ok|invalid|exists|duplicate|locked|error, 'message' => string, 'count' => int, 'replaced' => int]
      */
     public static function assign(array $colisIds, string $blc, string $deliveryPostalCode, int $siteId, ?int $userId, bool $addToExisting = false): array
     {
@@ -171,22 +176,36 @@ class ColisBlc
                 $pdo->rollBack();
                 return ['status' => 'invalid', 'message' => 'Certains colis sélectionnés sont introuvables, sont des groupages ou n\'appartiennent pas à votre site.'];
             }
+            // Colis déjà dans un pré-BL AMF : leur BL Tunisie est figé
+            $locked = array_values(array_unique(array_filter(array_map(fn($r) => (string)$r['pre_bl_amf'], $selected), 'strlen')));
+            if ($locked) {
+                $pdo->rollBack();
+                $n = count(array_filter($selected, fn($r) => $r['pre_bl_amf'] !== null));
+                return ['status' => 'locked', 'message' => "{$n} colis sélectionné(s) sont déjà dans le pré-BL AMF " . implode(', ', $locked)
+                    . " : leur BL Tunisie ne peut plus être modifié. Retirez d'abord le pré-BL AMF."];
+            }
 
-            // Un N° de BLC est unique, tous sites confondus : il ne désigne qu'un seul groupe de colis.
+            // Un N° de BL Tunisie est unique, tous sites confondus : il ne désigne qu'un seul groupe de colis.
             // FOR UPDATE verrouille aussi l'index du N° : deux saisies simultanées du même N° ne passent pas toutes les deux.
-            $used = $pdo->prepare("SELECT cb.colis_id, TRIM(COALESCE(c.order_number, '')) AS order_number, pl.site_id, cb.delivery_postal_code
-                                   FROM blc_amf cb
-                                   JOIN colis c ON c.id = cb.colis_id
+            $used = $pdo->prepare("SELECT ob.colis_id, TRIM(COALESCE(c.order_number, '')) AS order_number, pl.site_id, ob.delivery_postal_code, ob.pre_bl_amf
+                                   FROM ordre_bl ob
+                                   JOIN colis c ON c.id = ob.colis_id
                                    LEFT JOIN colis par ON par.id = c.parent_colis_id
                                    LEFT JOIN palettes p ON p.id = COALESCE(c.palette_id, par.palette_id)
                                    LEFT JOIN packing_lists pl ON pl.id = p.packing_list_id
-                                   WHERE cb.blc_amf = ? FOR UPDATE");
+                                   WHERE ob.bl_tunisie = ? FOR UPDATE");
             $used->execute([$blc]);
             $others = array_filter($used->fetchAll(PDO::FETCH_ASSOC), fn($r) => !in_array((int)$r['colis_id'], $colisIds, true));
             if ($others) {
                 if (array_filter($others, fn($r) => (int)$r['site_id'] !== $siteId)) {
                     $pdo->rollBack();
                     return ['status' => 'duplicate', 'message' => "Le BL Tunisie « {$blc} » est déjà utilisé sur un autre site. Un N° de BL Tunisie ne peut être utilisé qu'une seule fois."];
+                }
+                $otherPre = array_values(array_unique(array_filter(array_map(fn($r) => (string)$r['pre_bl_amf'], $others), 'strlen')));
+                if ($otherPre) {
+                    $pdo->rollBack();
+                    return ['status' => 'locked', 'message' => "Le BL Tunisie « {$blc} » est déjà dans le pré-BL AMF " . implode(', ', $otherPre)
+                        . " : on ne peut plus y ajouter de colis. Retirez d'abord le pré-BL AMF."];
                 }
                 if (!$addToExisting) {
                     $pdo->rollBack();
@@ -200,10 +219,10 @@ class ColisBlc
             }
 
             $orders = array_values(array_unique(array_filter(array_map(fn($r) => (string)$r['order_number'], $selected), 'strlen')));
-            $replaced = count(array_filter($selected, fn($r) => $r['blc_amf'] !== null && $r['blc_amf'] !== $blc));
-            $stmt = $pdo->prepare("INSERT INTO blc_amf (colis_id, blc_amf, delivery_postal_code, updated_at, updated_by_user_id) VALUES (:c, :b, :cp, NOW(), :u)
-                                   ON DUPLICATE KEY UPDATE blc_amf = VALUES(blc_amf), delivery_postal_code = VALUES(delivery_postal_code),
-                                                           updated_at = NOW(), updated_by_user_id = VALUES(updated_by_user_id)");
+            $replaced = count(array_filter($selected, fn($r) => $r['bl_tunisie'] !== null && $r['bl_tunisie'] !== $blc));
+            $stmt = $pdo->prepare("INSERT INTO ordre_bl (colis_id, bl_tunisie, delivery_postal_code, bl_tunisie_at, bl_tunisie_by_user_id) VALUES (:c, :b, :cp, NOW(), :u)
+                                   ON DUPLICATE KEY UPDATE bl_tunisie = VALUES(bl_tunisie), delivery_postal_code = VALUES(delivery_postal_code),
+                                                           bl_tunisie_at = NOW(), bl_tunisie_by_user_id = VALUES(bl_tunisie_by_user_id)");
             foreach ($colisIds as $id) {
                 $stmt->bindValue(':c', $id, PDO::PARAM_INT);
                 $stmt->bindValue(':b', $blc);
@@ -211,12 +230,9 @@ class ColisBlc
                 $stmt->bindValue(':u', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
                 $stmt->execute();
             }
-            // Un seul code postal de livraison par BLC : les colis déjà dans ce BLC prennent le code confirmé.
-            $sync = $pdo->prepare("UPDATE blc_amf SET delivery_postal_code = ? WHERE blc_amf = ? AND NOT (delivery_postal_code <=> ?)");
+            // Un seul code postal de livraison par BL : les colis déjà dans ce BL prennent le code confirmé.
+            $sync = $pdo->prepare("UPDATE ordre_bl SET delivery_postal_code = ? WHERE bl_tunisie = ? AND NOT (delivery_postal_code <=> ?)");
             $sync->execute([$deliveryPostalCode, $blc, $deliveryPostalCode]);
-            // N° de BL Tunisie recopié sur le colis (colonne colis.bl_tunisie), dans la même transaction.
-            $in = implode(',', array_fill(0, count($colisIds), '?'));
-            $pdo->prepare("UPDATE colis SET bl_tunisie = ? WHERE id IN ($in)")->execute(array_merge([$blc], $colisIds));
             $pdo->commit();
             $ordersLabel = count($orders) === 1 ? "de la commande {$orders[0]}" : (count($orders) > 1 ? 'des commandes ' . implode(', ', $orders) : '');
             return ['status' => 'ok', 'message' => trim(count($colisIds) . " colis {$ordersLabel}") . " : BL Tunisie « {$blc} » attribué, livraison CP {$deliveryPostalCode}"
@@ -229,29 +245,31 @@ class ColisBlc
     }
 
     /**
-     * Retire le BLC des colis donnés (limités au site).
-     * @return int|false nombre de colis dont le BLC a été retiré
+     * Retire le BL Tunisie des colis donnés (limités au site). Les colis déjà dans un pré-BL AMF sont laissés tels quels.
+     * @return array|false ['removed' => int, 'locked' => int] ou false en cas d'erreur
      */
-    public static function remove(array $colisIds, int $siteId): int|false
+    public static function remove(array $colisIds, int $siteId): array|false
     {
         $colisIds = self::cleanIds($colisIds);
-        if (!$colisIds) return 0;
+        if (!$colisIds) return ['removed' => 0, 'locked' => 0];
         $in = implode(',', array_fill(0, count($colisIds), '?'));
         $pdo = getPDO();
         try {
             $pdo->beginTransaction();
-            // Colis du site uniquement : la colonne colis.bl_tunisie est vidée en même temps que le BL est retiré.
-            $mine = $pdo->prepare("SELECT c.id " . self::FROM . " WHERE c.id IN ($in) AND pl.site_id = ? FOR UPDATE");
+            $mine = $pdo->prepare("SELECT ob.colis_id, ob.bl_tunisie, ob.pre_bl_amf " . self::FROM . "
+                                   JOIN ordre_bl ob ON ob.colis_id = c.id
+                                   WHERE c.id IN ($in) AND pl.site_id = ? AND ob.bl_tunisie IS NOT NULL FOR UPDATE");
             $mine->execute(array_merge($colisIds, [$siteId]));
-            $ids = array_map('intval', $mine->fetchAll(PDO::FETCH_COLUMN));
-            if (!$ids) { $pdo->commit(); return 0; }
-            $inMine = implode(',', array_fill(0, count($ids), '?'));
-            $stmt = $pdo->prepare("DELETE FROM blc_amf WHERE colis_id IN ($inMine)");
-            $stmt->execute($ids);
-            $removed = $stmt->rowCount();
-            $pdo->prepare("UPDATE colis SET bl_tunisie = NULL WHERE id IN ($inMine) AND bl_tunisie IS NOT NULL")->execute($ids);
+            $rows = $mine->fetchAll(PDO::FETCH_ASSOC);
+            $free = array_map(fn($r) => (int)$r['colis_id'], array_filter($rows, fn($r) => $r['pre_bl_amf'] === null));
+            $locked = count($rows) - count($free);
+            if ($free) {
+                // Sans pré-BL AMF, la ligne ne porte plus rien : elle est supprimée.
+                $inFree = implode(',', array_fill(0, count($free), '?'));
+                $pdo->prepare("DELETE FROM ordre_bl WHERE colis_id IN ($inFree) AND pre_bl_amf IS NULL")->execute($free);
+            }
             $pdo->commit();
-            return $removed;
+            return ['removed' => count($free), 'locked' => $locked, 'removed_ids' => array_values($free)];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log("Erreur ColisBlc::remove: " . $e->getMessage());
@@ -260,8 +278,8 @@ class ColisBlc
     }
 
     /**
-     * BLC des colis donnés (pour les exports).
-     * @return array [colis_id => blc_amf]
+     * BL Tunisie et pré-BL AMF des colis donnés (pour les exports).
+     * @return array [colis_id => "BL Tunisie · pré-BL AMF"]
      */
     public static function getMap(array $colisIds): array
     {
@@ -269,9 +287,13 @@ class ColisBlc
         if (!$colisIds) return [];
         try {
             $in = implode(',', array_fill(0, count($colisIds), '?'));
-            $stmt = getPDO()->prepare("SELECT colis_id, blc_amf FROM blc_amf WHERE colis_id IN ($in)");
+            $stmt = getPDO()->prepare("SELECT colis_id, bl_tunisie, pre_bl_amf FROM ordre_bl WHERE colis_id IN ($in)");
             $stmt->execute($colisIds);
-            return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+            $map = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $map[(int)$r['colis_id']] = trim(($r['bl_tunisie'] ?? '') . ($r['pre_bl_amf'] !== null ? ' · pré-BL ' . $r['pre_bl_amf'] : ''), ' ·');
+            }
+            return $map;
         } catch (PDOException $e) {
             error_log("Erreur ColisBlc::getMap: " . $e->getMessage());
             return [];
@@ -287,9 +309,9 @@ class ColisBlc
     private static function fetchSelected(PDO $pdo, array $colisIds, int $siteId): array
     {
         $in = implode(',', array_fill(0, count($colisIds), '?'));
-        $stmt = $pdo->prepare("SELECT c.id, TRIM(COALESCE(c.order_number, '')) AS order_number, cb.blc_amf
+        $stmt = $pdo->prepare("SELECT c.id, TRIM(COALESCE(c.order_number, '')) AS order_number, ob.bl_tunisie, ob.pre_bl_amf
                                " . self::FROM . "
-                               LEFT JOIN blc_amf cb ON cb.colis_id = c.id
+                               LEFT JOIN ordre_bl ob ON ob.colis_id = c.id
                                WHERE c.id IN ($in) AND c.type <> 'parent' AND pl.site_id = ?
                                FOR UPDATE");
         $stmt->execute(array_merge($colisIds, [$siteId]));
