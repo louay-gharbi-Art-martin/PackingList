@@ -60,7 +60,6 @@ class PreBlAmfController extends BaseController
         return $this->view('pre_bl_amf/index.php', [
             'pageTitle' => 'Pré-BL AMF',
             'bls' => PreBlAmf::getBlTunisie($filters),
-            'withoutBl' => PreBlAmf::getWithoutBlTunisie($filters),
             'filters' => $filters,
             'sites' => Site::getAllActiveProduction(),
             'weeks' => PreBlAmf::getShipWeeks($filters['site_id']),
