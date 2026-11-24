@@ -80,27 +80,27 @@ class PreBlAmf
     /** Pré-BL AMF portés par des colis sans BL Tunisie (saisies antérieures, ex. 1928) : [['pre_bl_amf', 'nb_colis', 'orders'], ...] */
     /**
      * Semaines d'expédition (ISO) des BL Tunisie et des pré-BL sans BL Tunisie (date = 1re expédition de leurs colis), la plus récente en premier.
-     * @return array [['year' => int, 'week' => int, 'nb' => int], ...]
+     * @return array [['year' => int, 'week' => int, 'nb_bl' => BL Tunisie, 'nb_pre_only' => pré-BL sans BL Tunisie], ...]
      */
     public static function getShipWeeks(?int $siteId = null): array
     {
         try {
-            $stmt = getPDO()->prepare("SELECT MIN(pl.ship_date) AS ship_date " . self::FROM . "
+            $stmt = getPDO()->prepare("SELECT MIN(pl.ship_date) AS ship_date, MAX(ob.bl_tunisie IS NOT NULL) AS is_bl " . self::FROM . "
                                        WHERE (ob.bl_tunisie IS NOT NULL OR ob.pre_bl_amf IS NOT NULL)" . ($siteId ? ' AND pl.site_id = :site' : '') . "
                                        GROUP BY IF(ob.bl_tunisie IS NULL, CONCAT('P', ob.pre_bl_amf), CONCAT('B', ob.bl_tunisie))");
             $stmt->execute($siteId ? [':site' => $siteId] : []);
-            $dates = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log('Erreur PreBlAmf::getShipWeeks: ' . $e->getMessage());
             return [];
         }
         $weeks = [];
-        foreach ($dates as $date) {
-            if (!$date) continue;
-            $d = new \DateTime($date);
+        foreach ($groups as $g) {
+            if (!$g['ship_date']) continue;
+            $d = new \DateTime($g['ship_date']);
             $key = $d->format('o-\WW');
-            $weeks[$key] ??= ['year' => (int)$d->format('o'), 'week' => (int)$d->format('W'), 'nb' => 0];
-            $weeks[$key]['nb']++;
+            $weeks[$key] ??= ['year' => (int)$d->format('o'), 'week' => (int)$d->format('W'), 'nb_bl' => 0, 'nb_pre_only' => 0];
+            $weeks[$key][(int)$g['is_bl'] ? 'nb_bl' : 'nb_pre_only']++;
         }
         krsort($weeks);
         return array_values($weeks);

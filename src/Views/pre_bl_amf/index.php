@@ -40,7 +40,7 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
             <option value="">Toutes les semaines</option>
             <?php foreach ($weeks as $w): ?>
                 <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>
-                <option value="<?= $val ?>" <?= $filters['week'] === $val ? 'selected' : '' ?>>S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb'] ?> BL / pré-BL</option>
+                <option value="<?= $val ?>" <?= $filters['week'] === $val ? 'selected' : '' ?>>S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb_bl'] ?> BL Tunisie<?= $w['nb_pre_only'] ? ' · ' . $w['nb_pre_only'] . ' pré-BL sans BL Tunisie' : '' ?></option>
             <?php endforeach; ?>
             <?php if ($filters['week'] !== '' && !in_array($filters['week'], array_map(fn($w) => sprintf('%d-W%02d', $w['year'], $w['week']), $weeks), true)): ?>
                 <option value="<?= htmlspecialchars($filters['week']) ?>" selected><?= htmlspecialchars($filters['week']) ?></option>
