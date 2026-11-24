@@ -48,13 +48,22 @@ class PreBlAmfController extends BaseController
             'status' => in_array($status, ['missing', 'filled', ''], true) ? $status : 'missing',
             'q' => mb_substr(trim((string)$request->get('q', '')), 0, 100),
             'site_id' => (int)$request->get('site', 0) ?: null,
+            'week' => '',
         ];
+        // Semaine d'expédition ISO (?week=2026-W48) ; vide = toutes les semaines.
+        if (preg_match('/^(\d{4})-W(\d{1,2})$/', (string)$request->get('week', ''), $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
+            $monday = (new \DateTime())->setISODate((int)$m[1], (int)$m[2]);
+            $filters['week'] = sprintf('%d-W%02d', (int)$m[1], (int)$m[2]);
+            $filters['date_from'] = $monday->format('Y-m-d');
+            $filters['date_to'] = $monday->modify('+6 days')->format('Y-m-d');
+        }
         return $this->view('pre_bl_amf/index.php', [
             'pageTitle' => 'Pré-BL AMF',
             'bls' => PreBlAmf::getBlTunisie($filters),
-            'withoutBl' => PreBlAmf::getWithoutBlTunisie(),
+            'withoutBl' => PreBlAmf::getWithoutBlTunisie($filters),
             'filters' => $filters,
             'sites' => Site::getAllActiveProduction(),
+            'weeks' => PreBlAmf::getShipWeeks($filters['site_id']),
             'isAdmin' => Auth::user()->site_id === null,
         ]);
     }

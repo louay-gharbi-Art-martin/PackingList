@@ -34,6 +34,19 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
             <?php endforeach; ?>
         </select>
     </div>
+    <div class="col-md-2">
+        <label for="week" class="form-label form-label-sm mb-0 small">Semaine d'expédition</label>
+        <select name="week" id="week" class="form-select form-select-sm" onchange="this.form.submit();">
+            <option value="">Toutes les semaines</option>
+            <?php foreach ($weeks as $w): ?>
+                <?php $val = sprintf('%d-W%02d', $w['year'], $w['week']); ?>
+                <option value="<?= $val ?>" <?= $filters['week'] === $val ? 'selected' : '' ?>>S<?= sprintf('%02d', $w['week']) ?> <?= $w['year'] ?> — <?= $w['nb'] ?> BL / pré-BL</option>
+            <?php endforeach; ?>
+            <?php if ($filters['week'] !== '' && !in_array($filters['week'], array_map(fn($w) => sprintf('%d-W%02d', $w['year'], $w['week']), $weeks), true)): ?>
+                <option value="<?= htmlspecialchars($filters['week']) ?>" selected><?= htmlspecialchars($filters['week']) ?></option>
+            <?php endif; ?>
+        </select>
+    </div>
     <div class="col-md-3">
         <label for="q" class="form-label form-label-sm mb-0 small">Recherche</label>
         <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="BL Tunisie, pré-BL, commande, client, CP" value="<?= htmlspecialchars($filters['q']) ?>">
@@ -55,12 +68,30 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
 </div>
 
 <?php if ($withoutBl): ?>
-    <div class="alert alert-light border small py-2">
-        <i class="fas fa-info-circle me-1"></i>Pré-BL AMF saisis directement sur des colis, sans BL Tunisie :
-        <?php foreach ($withoutBl as $w): ?>
-            <span class="pre-badge ms-1"><?= htmlspecialchars($w['pre_bl_amf']) ?></span> <?= (int)$w['nb_colis'] ?> colis<?= $w['orders'] ? ' (commande ' . htmlspecialchars($w['orders']) . ')' : '' ?>
-        <?php endforeach; ?>
-    </div>
+    <details class="border rounded bg-light small mb-3">
+        <summary class="px-2 py-1"><i class="fas fa-info-circle me-1"></i><strong><?= count($withoutBl) ?></strong> pré-BL AMF saisi<?= count($withoutBl) > 1 ? 's' : '' ?> directement sur des colis, sans BL Tunisie
+            (<?= array_sum(array_column($withoutBl, 'nb_colis')) ?> colis)</summary>
+        <div class="table-responsive px-2 pb-2" style="max-height: 320px; overflow-y: auto;">
+            <table class="table table-sm table-hover bg-white mb-0">
+                <thead class="table-light"><tr><th>Pré-BL AMF</th><th>Site</th><th>Commande(s)</th><th>Client(s)</th><th>CP livraison</th><th class="text-end">Colis</th><th class="text-end">Qté</th><th>Expédition</th><th>Saisi</th></tr></thead>
+                <tbody>
+                <?php foreach ($withoutBl as $w): ?>
+                    <tr>
+                        <td><span class="pre-badge"><?= htmlspecialchars($w['pre_bl_amf']) ?></span></td>
+                        <td><?= htmlspecialchars($w['sites'] ?? '') ?></td>
+                        <td><?= htmlspecialchars($w['orders'] ?? '') ?></td>
+                        <td><?= htmlspecialchars($w['clients'] ?? '') ?></td>
+                        <td><?= htmlspecialchars($w['delivery_postal_codes'] ?? '') ?></td>
+                        <td class="text-end"><?= (int)$w['nb_colis'] ?></td>
+                        <td class="text-end"><?= $fmtQty($w['total_qty']) ?></td>
+                        <td class="text-nowrap"><?= $fmtDate($w['ship_date']) ?></td>
+                        <td class="text-nowrap"><?= $fmtDate($w['pre_bl_at'], 'd/m H:i') ?> <?= htmlspecialchars($w['pre_bl_by'] ?? '') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </details>
 <?php endif; ?>
 
 <?php if (!$bls): ?>
