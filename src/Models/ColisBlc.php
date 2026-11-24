@@ -12,7 +12,9 @@ use DateTime;
  * - Un colis a au plus un BL Tunisie ; une commande peut avoir plusieurs BL ; un BL peut regrouper plusieurs commandes.
  * - Un utilisateur ne voit et ne modifie que les colis des Packing Lists de son site.
  * - Le code postal de livraison est confirmé à la saisie du BL Tunisie (un seul par BL).
- * - Un colis déjà rattaché à un pré-BL AMF (ordre_bl.pre_bl_amf, voir PreBlAmf) ne peut plus changer de BL Tunisie.
+ * - Un colis dont le BL Tunisie est rattaché à un pré-BL AMF (ordre_bl.pre_bl_amf, voir PreBlAmf) ne peut plus changer de BL Tunisie.
+ * - Colis saisis avant le BL Tunisie (pré-BL AMF sans BL Tunisie) : ils reçoivent leur BL Tunisie en gardant leur pré-BL,
+ *   un BL Tunisie ne regroupant que des colis d'un même pré-BL.
  * Colis concernés : colis produits (simples ou fils de groupage) ; les colis parents (groupages) n'ont pas de BL.
  */
 class ColisBlc
@@ -176,14 +178,24 @@ class ColisBlc
                 $pdo->rollBack();
                 return ['status' => 'invalid', 'message' => 'Certains colis sélectionnés sont introuvables, sont des groupages ou n\'appartiennent pas à votre site.'];
             }
-            // Colis déjà dans un pré-BL AMF : leur BL Tunisie est figé
-            $locked = array_values(array_unique(array_filter(array_map(fn($r) => (string)$r['pre_bl_amf'], $selected), 'strlen')));
-            if ($locked) {
+            // Colis dont le BL Tunisie est déjà dans un pré-BL AMF : leur BL Tunisie est figé
+            $lockedRows = array_filter($selected, fn($r) => $r['pre_bl_amf'] !== null && $r['bl_tunisie'] !== null);
+            if ($lockedRows) {
                 $pdo->rollBack();
-                $n = count(array_filter($selected, fn($r) => $r['pre_bl_amf'] !== null));
-                return ['status' => 'locked', 'message' => "{$n} colis sélectionné(s) sont déjà dans le pré-BL AMF " . implode(', ', $locked)
+                $locked = array_values(array_unique(array_map(fn($r) => (string)$r['pre_bl_amf'], $lockedRows)));
+                return ['status' => 'locked', 'message' => count($lockedRows) . " colis sélectionné(s) sont déjà dans le pré-BL AMF " . implode(', ', $locked)
                     . " : leur BL Tunisie ne peut plus être modifié. Retirez d'abord le pré-BL AMF."];
             }
+            // Colis saisis avant le BL Tunisie (pré-BL AMF sans BL Tunisie) : ils reçoivent leur BL Tunisie et gardent leur pré-BL.
+            // Un BL Tunisie ne doit appartenir qu'à un seul pré-BL : pas de mélange de pré-BL différents, ni avec des colis sans pré-BL.
+            $selPre = array_values(array_unique(array_map(fn($r) => (string)$r['pre_bl_amf'], $selected)));
+            if (count($selPre) > 1) {
+                $pdo->rollBack();
+                $labels = array_map(fn($p) => $p === '' ? 'sans pré-BL' : "pré-BL {$p}", $selPre);
+                return ['status' => 'locked', 'message' => 'Les colis sélectionnés appartiennent à des pré-BL AMF différents (' . implode(', ', $labels)
+                    . ') : un BL Tunisie ne peut regrouper que des colis d\'un même pré-BL. Sélectionnez-les séparément.'];
+            }
+            $legacyPre = $selPre[0];
 
             // Un N° de BL Tunisie est unique, tous sites confondus : il ne désigne qu'un seul groupe de colis.
             // FOR UPDATE verrouille aussi l'index du N° : deux saisies simultanées du même N° ne passent pas toutes les deux.
@@ -206,6 +218,10 @@ class ColisBlc
                     $pdo->rollBack();
                     return ['status' => 'locked', 'message' => "Le BL Tunisie « {$blc} » est déjà dans le pré-BL AMF " . implode(', ', $otherPre)
                         . " : on ne peut plus y ajouter de colis. Retirez d'abord le pré-BL AMF."];
+                }
+                if ($legacyPre !== '') {
+                    $pdo->rollBack();
+                    return ['status' => 'locked', 'message' => "Les colis sélectionnés sont dans le pré-BL AMF {$legacyPre} ; le BL Tunisie « {$blc} » existe déjà sur d'autres colis sans ce pré-BL. Choisissez un autre N° de BL Tunisie."];
                 }
                 if (!$addToExisting) {
                     $pdo->rollBack();
