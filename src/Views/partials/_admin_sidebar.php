@@ -71,11 +71,7 @@ function isActiveLink(string $linkPath, string $currentActivePath, bool $exactMa
                     <?php endif; ?>
                     <?php if (App\Lib\Auth::can('order_blc_manage')): ?>
                     <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="<?= isActiveLink('/commandes-blc', $activePath) ?>"><i class="fas fa-file-invoice"></i> <span>BL Tunisie</span></a></li>
-                    <?php // Pré-BL AMF : site AMF (réception) ou administrateur sans site
-                          $u = App\Lib\Auth::user();
-                          if ($u && ($u->site_id === null ? App\Lib\Auth::hasRole('Administrateur') : (App\Models\Site::findById((int)$u->site_id)->type ?? '') === 'reception')): ?>
                     <li><a href="<?= htmlspecialchars($baseUrl) ?>/pre-bl-amf" class="<?= isActiveLink('/pre-bl-amf', $activePath) ?>"><i class="fas fa-layer-group"></i> <span>Pré-BL AMF</span></a></li>
-                    <?php endif; ?>
                     <?php endif; ?>
                 <?php endif; ?>
 

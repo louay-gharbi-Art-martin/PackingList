@@ -12,7 +12,7 @@ use App\Models\Site;
 
 /**
  * Pré-BL AMF : liste des BL Tunisie de tous les sites ; on en coche un ou plusieurs et on leur attribue un pré-BL AMF.
- * Accès : permission order_blc_manage, et compte du site AMF (site de type réception) ou administrateur sans site.
+ * Accès : permission order_blc_manage (la même que l'écran BL Tunisie), quel que soit le site du compte.
  */
 class PreBlAmfController extends BaseController
 {
@@ -22,22 +22,15 @@ class PreBlAmfController extends BaseController
         Auth::protect();
     }
 
-    /** Compte autorisé : administrateur sans site, ou compte rattaché à un site de réception (AMF). */
-    private function allowed(): bool
-    {
-        $user = Auth::user();
-        if ($user->site_id === null) return Auth::hasRole('Administrateur');
-        $site = Site::findById((int)$user->site_id);
-        return $site !== null && $site->type === 'reception';
-    }
-
+    /** Même permission que l'écran BL Tunisie (order_blc_manage), quel que soit le site du compte. */
     private function deny(Request $request): ?Response
     {
+        if (Auth::can('order_blc_manage')) return null;
+        if ($request->server('HTTP_X_REQUESTED_WITH') === 'XMLHttpRequest') {
+            return Response::json(['error' => 'Accès non autorisé : permission order_blc_manage nécessaire.'], 403);
+        }
         $this->authorize('order_blc_manage');
-        if ($this->allowed()) return null;
-        if ($request->server('HTTP_X_REQUESTED_WITH') === 'XMLHttpRequest') return Response::json(['error' => 'Écran réservé au site AMF et aux administrateurs.'], 403);
-        $this->flash(FLASH_ERROR, 'L\'écran Pré-BL AMF est réservé au site AMF et aux administrateurs.');
-        return $this->redirect('/');
+        return null;
     }
 
     public function index(Request $request): Response
