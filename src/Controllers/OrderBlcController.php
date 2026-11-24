@@ -77,7 +77,6 @@ class OrderBlcController extends BaseController
         $filters = [
             'week' => 'all',
             'q' => mb_substr(trim((string)$request->get('q', '')), 0, 100),
-            'blc_status' => in_array($request->get('blc_status', ''), ['missing', 'filled'], true) ? $request->get('blc_status') : '',
         ];
         if (preg_match('/^(\d{4})-W(\d{1,2})$/', $weekParam, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 53) {
             $monday = (new DateTime())->setISODate((int)$m[1], (int)$m[2]);

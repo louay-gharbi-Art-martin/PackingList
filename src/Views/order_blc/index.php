@@ -87,15 +87,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
             <?php endforeach; ?>
         </select>
     </div>
-    <div class="col-md-2">
-        <label for="blc_status" class="form-label form-label-sm mb-0 small">BL Tunisie</label>
-        <select name="blc_status" id="blc_status" class="form-select form-select-sm" onchange="this.form.submit();">
-            <option value="">Tous les colis</option>
-            <option value="missing" <?= $filters['blc_status'] === 'missing' ? 'selected' : '' ?>>Sans BL Tunisie</option>
-            <option value="filled" <?= $filters['blc_status'] === 'filled' ? 'selected' : '' ?>>Avec BL Tunisie</option>
-        </select>
-    </div>
-    <div class="col-md-3">
+    <div class="col-md-5">
         <label for="q" class="form-label form-label-sm mb-0 small">Recherche</label>
         <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="Commande, client, CP, colis, OF ou BL Tunisie" value="<?= htmlspecialchars($filters['q']) ?>">
     </div>
@@ -341,7 +333,13 @@ document.addEventListener('DOMContentLoaded', function () {
             ? nbWith + ' colis ont déjà un BL Tunisie (' + current.join(', ') + ') : il sera remplacé.' : 'Aucun de ces colis n\'a encore de BL Tunisie.';
         assignBtn.disabled = sel.length === 0;
         removeBtn.disabled = !sel.some(r => r.dataset.blc !== '');
-        document.getElementById('missingCount').textContent = rows.filter(r => r.dataset.blc === '').length;
+        const nbMissing = rows.filter(r => r.dataset.blc === '').length;
+        document.getElementById('missingCount').textContent = nbMissing;
+        // Couleur du badge recalculée : orange s'il reste des colis sans BL Tunisie, vert sinon
+        const badge = document.getElementById('missingBadge');
+        badge.classList.toggle('bg-warning', nbMissing > 0);
+        badge.classList.toggle('text-dark', nbMissing > 0);
+        badge.classList.toggle('bg-success', nbMissing === 0);
     }
 
     rows.forEach((r, idx) => {
