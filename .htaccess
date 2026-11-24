@@ -1,0 +1,6 @@
+# Seul public/ est servi par le web ; tout le reste (config, src, logs, zip, .md...) est refusé.
+Options -Indexes
+RewriteEngine On
+RewriteRule ^public(/|$) - [L]
+RewriteRule ^$ /packinglist/public/ [R=302,L]
+RewriteRule ^ - [F]
