@@ -633,11 +633,10 @@ class PackingListController extends BaseController
             }
 
             if ($colis->type === 'parent') {
-                // Parent sans enfant : afficher commentaire sur cellules fusionnées
+                // Parent sans enfant : palette et colis, puis le commentaire en colonne M (« Libellé »).
                 $sheet->setCellValue('A'.$currentRow, ExportSanitizer::cell($paletteCode ?: 'N/A'));
                 $sheet->setCellValue('B'.$currentRow, ExportSanitizer::cell($colis->package_number));
-                $sheet->mergeCells("E{$currentRow}:P{$currentRow}");
-                $sheet->setCellValue('E'.$currentRow, ExportSanitizer::cell($colis->comment ?? ''));
+                $sheet->setCellValue('M'.$currentRow, ExportSanitizer::cell($colis->comment ?? ''));
             } else {
                 $row = [
                     ExportSanitizer::cell($paletteCode ?: 'N/A'),

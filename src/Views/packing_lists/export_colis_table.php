@@ -127,7 +127,9 @@
                         <tr>
                             <td><?= htmlspecialchars($paletteCode) ?></td>
                             <td><?= htmlspecialchars($colis->package_number) ?></td>
-                            <td colspan="14" style="text-align:left;"><?= htmlspecialchars($colis->comment ?? '') ?></td>
+                            <?= str_repeat('<td></td>', 10) ?><?php /* N° lot → Code article : cellules vides, non fusionnées */ ?>
+                            <td><?= htmlspecialchars($colis->comment ?? '') ?></td><?php /* colonne « Libellé » (M en Excel) */ ?>
+                            <?= str_repeat('<td></td>', 3) ?><?php /* Réf. client, Poids brut, Commentaire */ ?>
                         </tr>
                     <?php else: ?>
                         <tr>
