@@ -164,6 +164,27 @@ class PreBlAmf
         }
     }
 
+    /**
+     * BL Tunisie (parmi ceux donnés) qui ont au moins un colis hors du site donné (autre site ou sans Packing List).
+     * Les N° inconnus ne sont pas renvoyés (assign() les refuse déjà). @return array|null null en cas d'erreur
+     */
+    public static function blsOutsideSite(array $blTunisie, int $siteId): ?array
+    {
+        $bls = self::cleanBls($blTunisie);
+        if (!$bls) return [];
+        $in = implode(',', array_fill(0, count($bls), '?'));
+        try {
+            $stmt = getPDO()->prepare("SELECT DISTINCT ob.bl_tunisie " . self::FROM . "
+                                       WHERE ob.bl_tunisie IN ($in) AND (pl.site_id IS NULL OR pl.site_id <> ?)
+                                       ORDER BY ob.bl_tunisie");
+            $stmt->execute(array_merge($bls, [$siteId]));
+            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        } catch (PDOException $e) {
+            error_log('Erreur PreBlAmf::blsOutsideSite: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     private static function cleanBls(array $bls): array
     {
         return array_values(array_unique(array_filter(array_map(fn($b) => trim((string)$b), $bls), fn($b) => ColisBlc::isValidNumber($b))));

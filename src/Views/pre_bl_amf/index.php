@@ -27,9 +27,10 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
     </div>
     <div class="col-md-2">
         <label for="site" class="form-label form-label-sm mb-0 small">Site</label>
-        <select name="site" id="site" class="form-select form-select-sm" onchange="this.form.submit();">
-            <option value="">Tous les sites</option>
+        <select name="site" id="site" class="form-select form-select-sm" onchange="this.form.submit();" <?= $isAdmin ? '' : 'disabled title="Votre site"' ?>>
+            <?php if ($isAdmin): ?><option value="">Tous les sites</option><?php endif; ?>
             <?php foreach ($sites as $s): ?>
+                <?php if (!$isAdmin && (int)$s->id !== (int)$filters['site_id']) continue; ?>
                 <option value="<?= (int)$s->id ?>" <?= (int)$filters['site_id'] === (int)$s->id ? 'selected' : '' ?>><?= htmlspecialchars($s->name) ?> (<?= htmlspecialchars($s->code) ?>)</option>
             <?php endforeach; ?>
         </select>
