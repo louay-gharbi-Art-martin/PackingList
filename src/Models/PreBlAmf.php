@@ -21,6 +21,13 @@ class PreBlAmf
                 LEFT JOIN packing_lists pl ON pl.id = p.packing_list_id
                 LEFT JOIN sites s ON s.id = pl.site_id";
 
+    // N° de commande client du colis : début de la réf. interne jusqu'au premier « / », converti en nombre
+    // (zéros de gauche retirés) : « 000013283 / 189533 / » → 13283. Texte gardé tel quel s'il n'est pas numérique.
+    private const ORDER_REF = "(CASE WHEN TRIM(SUBSTRING_INDEX(c.internal_reference, '/', 1)) REGEXP '^[0-9]+$'
+                                THEN IF(TRIM(LEADING '0' FROM TRIM(SUBSTRING_INDEX(c.internal_reference, '/', 1))) = '', '0',
+                                        TRIM(LEADING '0' FROM TRIM(SUBSTRING_INDEX(c.internal_reference, '/', 1))))
+                                ELSE NULLIF(TRIM(SUBSTRING_INDEX(c.internal_reference, '/', 1)), '') END)";
+
     /**
      * BL Tunisie (tous sites), un par ligne, avec leur pré-BL AMF éventuel.
      * @param array $filters status ('' | 'missing' | 'filled'), q (BL, pré-BL, commande, client, CP), site_id
@@ -40,7 +47,7 @@ class PreBlAmf
         if (($filters['q'] ?? '') !== '') {
             $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
             $or = [];
-            foreach (['ob.bl_tunisie', 'ob.pre_bl_amf', 'c.order_number', 'c.client_name', 'ob.delivery_postal_code'] as $i => $col) {
+            foreach (['ob.bl_tunisie', 'ob.pre_bl_amf', self::ORDER_REF, 'c.order_number', 'c.client_name', 'ob.delivery_postal_code'] as $i => $col) {
                 $or[] = "$col LIKE :q$i"; $params[":q$i"] = $like;
             }
             $where[] = '(' . implode(' OR ', $or) . ')';
@@ -48,7 +55,7 @@ class PreBlAmf
         $sql = "SELECT ob.bl_tunisie,
                        GROUP_CONCAT(DISTINCT s.code ORDER BY s.code SEPARATOR ', ') AS sites,
                        MIN(pl.site_id) AS site_id,
-                       GROUP_CONCAT(DISTINCT TRIM(c.order_number) ORDER BY c.order_number SEPARATOR ', ') AS orders,
+                       GROUP_CONCAT(DISTINCT " . self::ORDER_REF . " ORDER BY CAST(" . self::ORDER_REF . " AS UNSIGNED), " . self::ORDER_REF . " SEPARATOR ', ') AS orders,
                        GROUP_CONCAT(DISTINCT TRIM(c.client_name) ORDER BY c.client_name SEPARATOR ', ') AS clients,
                        GROUP_CONCAT(DISTINCT ob.delivery_postal_code ORDER BY ob.delivery_postal_code SEPARATOR ', ') AS delivery_postal_codes,
                        COUNT(*) AS nb_colis,
@@ -113,6 +120,10 @@ class PreBlAmf
     {
         $bls = self::cleanBls($blTunisie);
         if (!$bls) return ['status' => 'invalid', 'message' => 'Aucun BL Tunisie sélectionné.'];
+        // Même colis : le N° de pré-BL AMF doit être différent du N° de BL Tunisie des BL sélectionnés.
+        if (in_array($preBl, $bls, true)) {
+            return ['status' => 'invalid', 'message' => "Le N° de pré-BL AMF doit être différent du N° de BL Tunisie ({$preBl})."];
+        }
         $pdo = getPDO();
         $in = implode(',', array_fill(0, count($bls), '?'));
         try {
@@ -161,6 +172,37 @@ class PreBlAmf
         } catch (PDOException $e) {
             error_log('Erreur PreBlAmf::remove: ' . $e->getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Contenu (colis) des BL Tunisie donnés, pour l'ouverture d'une ligne de la liste.
+     * @param int|null $siteId site du compte (null = administrateur, tous sites)
+     * @return array [bl_tunisie => [colis…]] (tableau vide en cas d'erreur)
+     */
+    public static function getColisByBl(array $blTunisie, ?int $siteId = null): array
+    {
+        $bls = self::cleanBls($blTunisie);
+        if (!$bls) return [];
+        $in = implode(',', array_fill(0, count($bls), '?'));
+        $params = $bls;
+        $siteSql = '';
+        if ($siteId !== null) { $siteSql = ' AND pl.site_id = ?'; $params[] = $siteId; }
+        try {
+            $stmt = getPDO()->prepare("SELECT ob.bl_tunisie, c.package_number, par.package_number AS groupage,
+                                              p.code AS palette_code, pl.reference AS pl_reference,
+                                              " . self::ORDER_REF . " AS order_ref, c.line_number, c.article_reference,
+                                              c.label, c.quantity, c.unit
+                                       " . self::FROM . "
+                                       WHERE ob.bl_tunisie IN ($in)$siteSql
+                                       ORDER BY ob.bl_tunisie, CAST(" . self::ORDER_REF . " AS UNSIGNED), c.line_number + 0, c.line_number, c.package_number");
+            $stmt->execute($params);
+            $out = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) $out[$r['bl_tunisie']][] = $r;
+            return $out;
+        } catch (PDOException $e) {
+            error_log('Erreur PreBlAmf::getColisByBl: ' . $e->getMessage());
+            return [];
         }
     }
 

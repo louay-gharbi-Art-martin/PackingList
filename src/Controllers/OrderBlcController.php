@@ -39,28 +39,70 @@ class OrderBlcController extends BaseController
         return Site::getAllActive();
     }
 
+    /** Valeur de workSiteId() quand l'administrateur global a choisi « Tous les sites » (?site=all). */
+    private const ALL_SITES = 0;
+
     /**
      * Site de travail : celui du compte ; pour un administrateur global, le site demandé (paramètre « site »),
-     * à défaut le premier site proposé. null : compte sans site et non administrateur.
+     * et par défaut (ou « all », ou un site inconnu) ALL_SITES : tous les sites. null : compte sans site et non administrateur.
      */
     private function workSiteId(Request $request): ?int
     {
         if (($own = Auth::user()->site_id) !== null) return (int)$own;
         if (!$this->isGlobalAdmin()) return null;
+        $raw = (string)($request->post('site', '') ?: $request->get('site', ''));
         $ids = array_map(fn($s) => (int)$s->id, $this->adminSites());
-        $wanted = (int)($request->post('site', '') ?: $request->get('site', 0));
-        return in_array($wanted, $ids, true) ? $wanted : ($ids[0] ?? null);
+        return in_array((int)$raw, $ids, true) ? (int)$raw : self::ALL_SITES;
     }
 
+    /**
+     * Site sur lequel enregistrer les colis cochés : le site de travail, ou en vue « Tous les sites »
+     * le site commun des colis (refus s'ils sont sur plusieurs sites). Renvoie [siteId, null] ou [null, Response d'erreur].
+     */
+    private function siteForColis(Request $request, array $colisIds): array
+    {
+        $siteId = $this->workSiteId($request);
+        if ($siteId === null) return [null, Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403)];
+        if ($siteId !== self::ALL_SITES) return [$siteId, null];
+        $sites = ColisBlc::sitesOfColis($colisIds);
+        if ($sites === null) return [null, Response::json(['error' => 'Erreur lors de la vérification du site des colis.'], 500)];
+        if (count($sites) > 1) {
+            $codes = array_map(fn($id) => Site::findById($id)?->code ?? (string)$id, $sites);
+            return [null, Response::json(['error' => 'Les colis sélectionnés sont sur plusieurs sites (' . implode(', ', $codes)
+                . ') : un BL Tunisie ne concerne qu\'un seul site. Sélectionnez les colis d\'un seul site.'], 400)];
+        }
+        return [$sites[0] ?? null, null];
+    }
+
+    /** BL Tunisie par commande (vue par défaut) : commandes → lignes → colis. */
     public function index(Request $request): Response
     {
+        return $this->listing($request, 'commande');
+    }
+
+    /**
+     * BL Tunisie par palette : palettes → commandes → colis ; cocher une palette sélectionne tous ses colis.
+     * Permission propre order_blc_palette, en plus de order_blc_manage (vérifiée dans listing()).
+     */
+    public function byPalette(Request $request): Response
+    {
+        $this->authorize('order_blc_palette');
+        return $this->listing($request, 'palette');
+    }
+
+    /** Liste des colis à saisir, regroupés selon $vue ('commande' | 'palette'). L'attribution est la même (assignAjax). */
+    private function listing(Request $request, string $vue): Response
+    {
         $this->authorize('order_blc_manage');
+        $pageTitle = $vue === 'palette' ? 'BL Tunisie par palette' : 'BL Tunisie par commande';
         $siteId = $this->workSiteId($request);
         if ($siteId === null) {
-            return $this->view('order_blc/index.php', ['pageTitle' => 'BL Tunisie', 'site' => null]);
+            return $this->view('order_blc/index.php', ['pageTitle' => $pageTitle, 'site' => null, 'vue' => $vue]);
         }
 
-        $weeks = ColisBlc::getShipWeeks($siteId);
+        $all = $siteId === self::ALL_SITES;
+        $modelSite = $all ? null : $siteId; // null : tous les sites
+        $weeks = ColisBlc::getShipWeeks($modelSite);
         // Semaine en cours toujours proposée (même sans PL encore), à sa place dans l'ordre décroissant.
         $now = new DateTime();
         $currentWeek = ['year' => (int)$now->format('o'), 'week' => (int)$now->format('W'), 'nb_pl' => 0, 'nb_pal' => 0];
@@ -85,17 +127,19 @@ class OrderBlcController extends BaseController
             $filters['date_to'] = $monday->modify('+6 days')->format('Y-m-d');
         }
 
-        $colis = ColisBlc::getColis($siteId, $filters);
+        $colis = ColisBlc::getColis($modelSite, $filters);
         return $this->view('order_blc/index.php', [
-            'pageTitle' => 'BL Tunisie',
-            'site' => Site::findById($siteId),
+            'pageTitle' => $pageTitle,
+            'vue' => $vue,
+            'site' => $all ? (object)['id' => self::ALL_SITES, 'name' => 'Tous les sites', 'code' => 'tous'] : Site::findById($siteId),
+            'allSites' => $all,
             'colis' => $colis,
             'filters' => $filters,
             'weeks' => $weeks,
             'nbMissing' => count(array_filter($colis, fn($c) => $c['blc_amf'] === null)),
             // Administrateur global : sélecteur de site + site propagé dans les liens et les requêtes
             'adminSites' => $this->isGlobalAdmin() ? $this->adminSites() : [],
-            'siteParam' => $this->isGlobalAdmin() ? $siteId : null,
+            'siteParam' => $this->isGlobalAdmin() ? ($all ? 'all' : $siteId) : null,
         ]);
     }
 
@@ -106,9 +150,9 @@ class OrderBlcController extends BaseController
     public function assignAjax(Request $request): Response
     {
         $this->authorize('order_blc_manage');
-        if (($siteId = $this->workSiteId($request)) === null) {
-            return Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403);
-        }
+        [$siteId, $err] = $this->siteForColis($request, (array)$request->post('colis_ids', []));
+        if ($err) return $err;
+        if ($siteId === null) return Response::json(['error' => 'Aucun colis sélectionné.'], 400);
         $blc = trim((string)$request->post('blc_amf', ''));
         if ($blc === '') {
             return Response::json(['error' => 'Saisissez un N° de BL Tunisie.'], 400);
@@ -145,7 +189,7 @@ class OrderBlcController extends BaseController
             return $this->redirect('/commandes-blc');
         }
         return $this->view('order_blc/detail.php', ['pageTitle' => 'BL Tunisie ' . $detail['blc'],
-            'siteParam' => $this->isGlobalAdmin() ? $this->workSiteId($request) : null] + $detail);
+            'siteParam' => $this->isGlobalAdmin() ? $detail['siteId'] : null] + $detail);
     }
 
     public function detailXlsx(Request $request): void
@@ -205,7 +249,7 @@ class OrderBlcController extends BaseController
         if (($detail = $this->blcDetailOrNull($request)) === null) { $this->redirect('/commandes-blc')->send(); exit; }
         $logoPath = ROOT_PATH . '/logo.jpg';
         $html = $this->renderPartial('order_blc/detail_pdf.php', $detail + [
-            'site' => Site::findById($this->workSiteId($request)),
+            'site' => Site::findById($detail['siteId']),
             'appName' => APP_NAME,
             'currentDate' => (new DateTime())->format('d/m/Y H:i'),
             'logoBase64' => is_readable($logoPath) ? base64_encode(file_get_contents($logoPath)) : null,
@@ -226,16 +270,27 @@ class OrderBlcController extends BaseController
         exit;
     }
 
-    /** BLC demandé (?blc=) limité au site de l'utilisateur ; flash + null si introuvable. */
+    /**
+     * BLC demandé (?blc=) limité au site de l'utilisateur ; en vue « Tous les sites », le site du BL lui-même.
+     * Flash + null si introuvable. Le détail renvoyé porte 'siteId' : le site réel du BL.
+     */
     private function blcDetailOrNull(Request $request): ?array
     {
         $blc = trim((string)$request->get('blc', ''));
         $siteId = $this->workSiteId($request);
+        if ($siteId === self::ALL_SITES) {
+            $siteId = $blc !== '' ? ColisBlc::siteOfBl($blc) : null;
+            if ($siteId === null) {
+                $this->flash(FLASH_ERROR, "BL Tunisie « {$blc} » introuvable.");
+                return null;
+            }
+        }
         $detail = ($blc !== '' && $siteId !== null) ? ColisBlc::getBlcDetail($blc, $siteId) : null;
         if ($detail === null) {
             $this->flash(FLASH_ERROR, $siteId === null ? 'Votre compte n\'est rattaché à aucun site.' : "BL Tunisie « {$blc} » introuvable sur votre site.");
+            return null;
         }
-        return $detail;
+        return $detail + ['siteId' => $siteId];
     }
 
     private function blcFilename(string $blc): string
@@ -250,7 +305,7 @@ class OrderBlcController extends BaseController
         if (($siteId = $this->workSiteId($request)) === null) {
             return Response::json(['error' => 'Votre compte n\'est rattaché à aucun site.'], 403);
         }
-        $result = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId);
+        $result = ColisBlc::remove((array)$request->post('colis_ids', []), $siteId === self::ALL_SITES ? null : $siteId);
         if ($result === false) {
             return Response::json(['error' => 'Erreur lors du retrait du BL Tunisie.'], 500);
         }

@@ -196,7 +196,8 @@ $router->get('/receptions/client-packing/export/pdf', [ReceptionController::clas
 $router->get('/receptions/{id}/export/xlsx', [ReceptionController::class, 'exportReportXlsx']);
 
 // BL Tunisie (saisie par colis, table ordre_bl)
-$router->get('/commandes-blc', [OrderBlcController::class, 'index']);
+$router->get('/commandes-blc', [OrderBlcController::class, 'index']);                  // par commande (défaut)
+$router->get('/commandes-blc/palettes', [OrderBlcController::class, 'byPalette']);    // par palette
 $router->post('/commandes-blc/assign', [OrderBlcController::class, 'assignAjax']);
 $router->post('/commandes-blc/remove', [OrderBlcController::class, 'removeAjax']);
 $router->get('/commandes-blc/detail', [OrderBlcController::class, 'detail']);           // ?blc=N° de BLC

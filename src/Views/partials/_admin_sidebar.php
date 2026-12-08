@@ -14,6 +14,14 @@ function isActiveLink(string $linkPath, string $currentActivePath, bool $exactMa
     return (str_starts_with($currentActivePath, $linkPath) && $linkPath !== '/') || ($linkPath === '/' && $currentActivePath === '/') ? 'active' : '';
 }
 ?>
+<style>
+    /* Groupe repliable du menu (BL Tunisie) : chevron qui pivote, sous-liens sous un trait vertical */
+    .sidebar-nav .nav-group-toggle .nav-chevron { margin: 0 0 0 auto; width: auto; font-size: .65em; transition: transform .2s; opacity: .7; }
+    .sidebar-nav .nav-group.open > .nav-group-toggle .nav-chevron { transform: rotate(90deg); }
+    .sidebar-nav .nav-group > .nav-sub { display: none; margin: 2px 0 4px 22px; border-left: 1px solid rgba(128, 128, 128, .45); }
+    .sidebar-nav .nav-group.open > .nav-sub { display: block; }
+    .sidebar-nav .nav-sub li a { height: calc(var(--sb-row, 32px) * .9); padding-left: 16px; margin-left: 6px; border-radius: 6px; font-size: .92em; }
+</style>
 <aside class="admin-sidebar">
     <div class="sidebar-header">
         <a href="<?= htmlspecialchars($baseUrl) ?>/" class="app-logo"><?= htmlspecialchars($appName) ?></a>
@@ -70,7 +78,24 @@ function isActiveLink(string $linkPath, string $currentActivePath, bool $exactMa
                     <li><a href="<?= htmlspecialchars($baseUrl) ?>/theoretical-exports" class="<?= isActiveLink('/theoretical-exports', $activePath) ?>"><i class="fas fa-file-import"></i> <span>Import/Suivi Théorique</span></a></li>
                     <?php endif; ?>
                     <?php if (App\Lib\Auth::can('order_blc_manage')): ?>
-                    <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="<?= isActiveLink('/commandes-blc', $activePath) ?>"><i class="fas fa-file-invoice"></i> <span>BL Tunisie</span></a></li>
+                    <?php
+                        // BL Tunisie : groupe repliable (par commande = écran par défaut, par palette).
+                        // Fermé par défaut, ouvert d'office sur un écran BL Tunisie.
+                        $blOpen = str_starts_with($activePath, '/commandes-blc');
+                        $blByPalette = str_starts_with($activePath, '/commandes-blc/palettes');
+                    ?>
+                    <li class="nav-group<?= $blOpen ? ' open' : '' ?>">
+                        <?php // Clic : ouvre l'écran par commande (défaut), où le groupe est déplié et propose « Par palette » ?>
+                        <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="nav-group-toggle" aria-expanded="<?= $blOpen ? 'true' : 'false' ?>">
+                            <i class="fas fa-file-invoice"></i> <span>BL Tunisie</span><i class="fas fa-chevron-right nav-chevron"></i>
+                        </a>
+                        <ul class="nav-sub">
+                            <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="<?= $blOpen && !$blByPalette ? 'active' : '' ?>"><span>Par commande</span></a></li>
+                            <?php if (App\Lib\Auth::can('order_blc_palette')): ?>
+                            <li><a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/palettes" class="<?= $blByPalette ? 'active' : '' ?>"><span>Par palette</span></a></li>
+                            <?php endif; ?>
+                        </ul>
+                    </li>
                     <li><a href="<?= htmlspecialchars($baseUrl) ?>/pre-bl-amf" class="<?= isActiveLink('/pre-bl-amf', $activePath) ?>"><i class="fas fa-layer-group"></i> <span>Pré-BL AMF</span></a></li>
                     <?php endif; ?>
                 <?php endif; ?>

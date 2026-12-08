@@ -76,9 +76,12 @@ class PreBlAmfController extends BaseController
             $filters['date_from'] = $monday->format('Y-m-d');
             $filters['date_to'] = $monday->modify('+6 days')->format('Y-m-d');
         }
+        $bls = PreBlAmf::getBlTunisie($filters);
         return $this->view('pre_bl_amf/index.php', [
             'pageTitle' => 'Pré-BL AMF',
-            'bls' => PreBlAmf::getBlTunisie($filters),
+            'bls' => $bls,
+            // Contenu de chaque BL (colis), affiché à l'ouverture de la ligne
+            'colisByBl' => PreBlAmf::getColisByBl(array_column($bls, 'bl_tunisie'), $this->ownSiteId()),
             'filters' => $filters,
             'sites' => Site::getAllActiveProduction(),
             'weeks' => PreBlAmf::getShipWeeks($filters['site_id']),

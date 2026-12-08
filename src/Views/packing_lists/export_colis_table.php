@@ -1,6 +1,6 @@
 <?php
 // src/Views/packing_lists/export_colis_table.php
-// Variables disponibles : $packingList, $colisList, $childrenByParent, $summaryData, $blcMap (id colis => BLC AMF),
+// Variables disponibles : $packingList, $colisList, $childrenByParent, $summaryData, $blcMap (id colis => pré-BL AMF),
 //                         $appName, $currentDate, $logoBase64
 // $baseUrl n'est pas utilisé ici car tous les styles sont inline ou dans <style>
 ?>
@@ -93,7 +93,7 @@
                 <th style="width: 4.5%;">N° CDE AMTD</th>
                 <th style="width: 3.5%;">N° ligne</th>
                 <th style="width: 9%;">Réf. interne</th>
-                <th style="width: 5%;">BL Tunisie / Pré-BL AMF</th>
+                <th style="width: 5%;">Pré-BL AMF</th>
                 <th style="width: 6%;">Client</th>
                 <th style="width: 4.5%;">CP livr.</th>
                 <th style="width: 9%;">Code article</th>

@@ -1,7 +1,12 @@
 <?php
 // src/Views/order_blc/index.php
-// Variables attendues: $site (null si le compte n'a pas de site), $colis, $filters, $weeks, $nbMissing, $baseUrl
+// Variables attendues: $site (null si le compte n'a pas de site), $colis, $filters, $weeks, $nbMissing, $baseUrl,
+// $vue : 'commande' (commandes → lignes → colis) ou 'palette' (palettes → commandes → colis)
 use App\Models\ColisBlc;
+
+$vue = ($vue ?? 'commande') === 'palette' ? 'palette' : 'commande';
+$byPalette = $vue === 'palette';
+$listPath = $byPalette ? '/commandes-blc/palettes' : '/commandes-blc';
 
 if ($site === null): ?>
     <div class="alert alert-warning">
@@ -11,19 +16,31 @@ if ($site === null): ?>
     </div>
 <?php return; endif;
 
-// Regroupement par commande (les colis arrivent triés par expédition puis commande).
+// Administrateur global en vue « Tous les sites » : commandes séparées par site, site affiché sur chaque commande.
+$allSites = $allSites ?? false;
+// Regroupement de 1er niveau (les colis arrivent triés par expédition puis commande) :
+// par commande, ou par palette (vue « par palette » : palette du colis, ou de son groupage).
+// $orders garde son nom historique : en vue palette, chaque entrée est une palette.
 $orders = [];
 foreach ($colis as $c) {
-    $key = (string)($c['order_number'] ?? '');
+    $key = ($allSites ? $c['site_id'] . '|' : '')
+         . ($byPalette ? $c['pl_reference'] . '|' . $c['palette_code'] : (string)($c['order_number'] ?? ''));
     $orders[$key] ??= ['order_number' => $c['order_number'], 'client_name' => $c['client_name'], 'postal_code' => $c['postal_code'],
-                       'ship_date' => $c['ship_date'], 'colis' => []];
+                       'ship_date' => $c['ship_date'], 'site_code' => $c['site_code'] ?? '',
+                       'pl_reference' => $c['pl_reference'], 'palette_code' => $c['palette_code'], 'colis' => []];
     $orders[$key]['colis'][] = $c;
 }
-// Dans chaque commande : regroupement par ligne de commande (tri naturel, lignes sans n° en dernier), colis triés par numéro
+if ($byPalette) {
+    // Palettes : expédition la plus récente d'abord, puis PL et code palette
+    uasort($orders, fn($a, $b) => [(string)$b['ship_date'], $a['pl_reference'], $a['palette_code']]
+                              <=> [(string)$a['ship_date'], $b['pl_reference'], $b['palette_code']]);
+}
+// 2e niveau : par ligne de commande (vue commande) ou par commande (vue palette) ;
+// tri naturel, sans n° en dernier ; colis triés par numéro
 foreach ($orders as &$o) {
     $lines = [];
     foreach ($o['colis'] as $c) {
-        $lines[(string)($c['line_number'] ?? '')][] = $c;
+        $lines[(string)(($byPalette ? $c['order_number'] : $c['line_number']) ?? '')][] = $c;
     }
     uksort($lines, fn($a, $b) => ($a === '') <=> ($b === '') ?: strnatcmp($a, $b));
     foreach ($lines as &$lc) {
@@ -36,7 +53,7 @@ unset($o);
 $fmtQty = fn($q) => is_numeric($q) ? rtrim(rtrim(number_format((float)$q, 3, ',', ' '), '0'), ',') : '';
 // Administrateur global (sans site) : le site choisi est transmis dans les liens et les requêtes
 $adminSites = $adminSites ?? [];
-$siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
+$siteQs = !empty($siteParam) ? '&site=' . rawurlencode((string)$siteParam) : ''; // id du site, ou « all »
 ?>
 <style>
     #blcTable .order-row td { background: #eef2f7; border-top: 2px solid #c5cfdb; padding-top: 9px; padding-bottom: 9px; font-size: .9rem; }
@@ -65,12 +82,13 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     .blc-modal-colis span { font-family: var(--bs-font-monospace); font-size: .78rem; background: #f1f3f5; border: 1px solid #dee2e6; border-radius: .25rem; padding: 0 .4rem; }
 </style>
 
-<form method="get" action="<?= htmlspecialchars($baseUrl) ?>/commandes-blc" class="row gx-2 gy-2 align-items-end mb-2">
+<form method="get" action="<?= htmlspecialchars($baseUrl . $listPath) ?>" class="row gx-2 gy-2 align-items-end mb-2">
     <?php if ($adminSites): ?>
     <div class="col-md-2">
         <label for="site" class="form-label form-label-sm mb-0 small">Site <span class="text-muted">(admin)</span></label>
         <!-- Changement de site : les semaines diffèrent, on repart sur la plus récente du nouveau site -->
         <select name="site" id="site" class="form-select form-select-sm" onchange="this.form.week.selectedIndex = -1; this.form.submit();">
+            <option value="all" <?= $allSites ? 'selected' : '' ?>>Tous les sites</option>
             <?php foreach ($adminSites as $s): ?>
                 <option value="<?= (int)$s->id ?>" <?= (int)$s->id === (int)$site->id ? 'selected' : '' ?>><?= htmlspecialchars($s->name) ?> (<?= htmlspecialchars($s->code) ?>)</option>
             <?php endforeach; ?>
@@ -89,18 +107,18 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
     </div>
     <div class="col-md-5">
         <label for="q" class="form-label form-label-sm mb-0 small">Recherche</label>
-        <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="Commande, client, CP, colis, OF ou BL Tunisie" value="<?= htmlspecialchars($filters['q']) ?>">
+        <input type="text" name="q" id="q" class="form-control form-control-sm" placeholder="Commande, client, CP, colis, OF, palette ou BL Tunisie" value="<?= htmlspecialchars($filters['q']) ?>">
     </div>
     <div class="col-md-<?= $adminSites ? 3 : 4 ?>">
         <button type="submit" class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i> Filtrer</button>
-        <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc<?= $siteQs ? '?' . ltrim($siteQs, '&') : '' ?>" class="btn btn-sm btn-outline-secondary" title="Réinitialiser"><i class="fas fa-times"></i></a>
+        <a href="<?= htmlspecialchars($baseUrl . $listPath) ?><?= $siteQs ? '?' . ltrim($siteQs, '&') : '' ?>" class="btn btn-sm btn-outline-secondary" title="Réinitialiser"><i class="fas fa-times"></i></a>
     </div>
 </form>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
     <div>
-        <span class="badge bg-dark me-1"><i class="fas fa-industry me-1"></i><?= htmlspecialchars($site->name) ?> (<?= htmlspecialchars($site->code) ?>)</span>
-        <strong><?= count($colis) ?></strong> colis · <?= count($orders) ?> commande(s)
+        <span class="badge bg-dark me-1"><i class="fas fa-industry me-1"></i><?= htmlspecialchars($site->name) ?><?= $allSites ? '' : ' (' . htmlspecialchars($site->code) . ')' ?></span>
+        <strong><?= count($colis) ?></strong> colis · <?= count($orders) ?> <?= $byPalette ? 'palette(s)' : 'commande(s)' ?>
         · <span class="badge bg-<?= $nbMissing ? 'warning text-dark' : 'success' ?>" id="missingBadge"><span id="missingCount"><?= $nbMissing ?></span> colis sans BL Tunisie</span>
         <?php if ($colis): ?>
         <!-- Apparaît dès qu'un colis est coché, ouvre la popup de saisie du BLC -->
@@ -147,11 +165,17 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                 ?>
                 <?php $open = count($orders) === 1; // une seule commande affichée (recherche) : ouverte d'office ?>
                 <tr class="order-row<?= $open ? ' open' : '' ?>">
-                    <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la commande"></td>
+                    <td><input type="checkbox" class="form-check-input order-check" title="Cocher tous les colis de la <?= $byPalette ? 'palette' : 'commande' ?>"></td>
                     <?php $oQtys = array_filter(array_column($o['colis'], 'quantity'), 'is_numeric'); ?>
-                    <td colspan="5" class="order-toggle" title="Ouvrir / fermer les colis de la commande">
+                    <td colspan="5" class="order-toggle" title="Ouvrir / fermer les colis de la <?= $byPalette ? 'palette' : 'commande' ?>">
                         <span class="chevron"><i class="fas fa-chevron-right"></i></span>
+                        <?php if ($allSites): ?><span class="badge bg-dark me-1" title="Site"><?= htmlspecialchars($o['site_code']) ?></span><?php endif; ?>
+                        <?php if ($byPalette): ?>
+                        <?php $pClients = array_values(array_unique(array_filter(array_column($o['colis'], 'client_name'), 'strlen'))); ?>
+                        <i class="fas fa-pallet text-muted me-1"></i><strong><?= htmlspecialchars($o['palette_code']) ?></strong><span class="sep">|</span><?= htmlspecialchars($o['pl_reference']) ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> commande(s) · <strong><?= count($o['colis']) ?></strong> colis<?php if ($pClients): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars(implode(', ', $pClients)) ?></span><?php endif; ?><span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
+                        <?php else: ?>
                         <strong>Cde <?= htmlspecialchars($o['order_number'] ?? '(sans n°)') ?></strong><span class="sep">|</span><?= htmlspecialchars($o['client_name'] !== '' ? $o['client_name'] : '(sans client)') ?><?php if ($o['postal_code'] !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($o['postal_code']) ?>)</span><?php endif; ?><span class="sep">|</span><strong><?= count($o['lines']) ?></strong> ligne(s) · <strong><?= count($o['colis']) ?></strong> colis<span class="sep">|</span><?= $o['ship_date'] ? (new DateTime($o['ship_date']))->format('d/m/y') : '?' ?>
+                        <?php endif; ?>
                         <span class="badge bg-primary ms-1 sel-badge d-none"></span>
                     </td>
                     <td class="order-toggle text-end text-nowrap" title="Quantité totale de la commande"><strong><?= $oQtys ? $fmtQty(array_sum($oQtys)) : '' ?></strong></td>
@@ -166,12 +190,18 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                         $qtys = array_filter(array_column($lineColis, 'quantity'), 'is_numeric');
                     ?>
                     <tr class="line-row<?= $open ? ' open' : ' collapsed' ?>">
-                        <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la ligne"></td>
-                        <td colspan="5" class="line-title" title="Ouvrir / fermer les colis de la ligne">
+                        <td><input type="checkbox" class="form-check-input line-check" title="Cocher tous les colis de la <?= $byPalette ? 'commande sur cette palette' : 'ligne' ?>"></td>
+                        <td colspan="5" class="line-title" title="Ouvrir / fermer les colis de la <?= $byPalette ? 'commande' : 'ligne' ?>">
                             <span class="chevron"><i class="fas fa-chevron-right"></i></span>
+                            <?php if ($byPalette): ?>
+                            <strong>Cde <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
+                            <?php if ($uniq('client_name') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('client_name')) ?><?php endif; ?>
+                            <?php if ($uniq('postal_code') !== ''): ?> <span class="text-muted">(<?= htmlspecialchars($uniq('postal_code')) ?>)</span><?php endif; ?>
+                            <?php else: ?>
                             <strong>Ligne <?= htmlspecialchars($lineNo !== '' ? (string)$lineNo : '(sans n°)') ?></strong>
                             <?php if ($uniq('article_reference') !== ''): ?><span class="sep">|</span><?= htmlspecialchars($uniq('article_reference')) ?><?php endif; ?>
                             <?php if ($uniq('label') !== ''): ?><span class="sep">|</span><span class="text-muted"><?= htmlspecialchars($uniq('label')) ?></span><?php endif; ?>
+                            <?php endif; ?>
                             <span class="sep">|</span><strong><?= count($lineColis) ?></strong> colis
                         </td>
                         <td class="line-title text-end text-nowrap" title="Quantité totale de la ligne"><strong><?= $qtys ? $fmtQty(array_sum($qtys)) : '' ?></strong></td>
@@ -180,6 +210,7 @@ $siteQs = !empty($siteParam) ? '&site=' . (int)$siteParam : '';
                 <?php foreach ($lineColis as $c): ?>
                     <tr class="colis-row<?= $open ? '' : ' collapsed' ?>" data-id="<?= (int)$c['id'] ?>"
                         data-order="<?= htmlspecialchars((string)($c['order_number'] ?? '')) ?>"
+                        data-palette="<?= htmlspecialchars((string)$c['palette_code']) ?>"
                         data-blc="<?= htmlspecialchars($c['blc_amf'] ?? '') ?>"
                         data-cp="<?= htmlspecialchars($c['postal_code']) ?>"
                         data-dcp="<?= htmlspecialchars($c['delivery_postal_code'] ?? '') ?>">
@@ -249,6 +280,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!table) return;
     const baseUrlBlc = '<?= htmlspecialchars($baseUrl, ENT_QUOTES) ?>';
     const siteQs = '<?= $siteQs ?>'; // administrateur global : site choisi (vide sinon)
+    const BY_PALETTE = <?= $byPalette ? 'true' : 'false' ?>; // vue par palette
     const rows = Array.from(table.querySelectorAll('tr.colis-row'));
     const bar = document.getElementById('blcActionBar');
     const input = document.getElementById('blcInput');
@@ -322,7 +354,11 @@ document.addEventListener('DOMContentLoaded', function () {
         bar.classList.toggle('d-none', sel.length === 0);
         if (sel.length === 0 && modalEl.classList.contains('show')) modal.hide();
         const orders = [...new Set(sel.map(r => r.dataset.order))];
-        const destLabel = orders.length === 1 ? 'commande ' + (orders[0] || '(sans n°)') : (orders.length > 1 ? orders.length + ' commandes (' + orders.join(', ') + ')' : '');
+        let destLabel = orders.length === 1 ? 'commande ' + (orders[0] || '(sans n°)') : (orders.length > 1 ? orders.length + ' commandes (' + orders.join(', ') + ')' : '');
+        if (BY_PALETTE && sel.length) { // vue par palette : palettes sélectionnées, puis commandes
+            const pals = [...new Set(sel.map(r => r.dataset.palette))];
+            destLabel = (pals.length === 1 ? 'palette ' + pals[0] : pals.length + ' palettes') + ' · ' + destLabel;
+        }
         document.querySelectorAll('.sel-count').forEach(el => el.textContent = sel.length);
         document.querySelectorAll('.sel-dest').forEach(el => el.textContent = destLabel);
         // Popup : colis sélectionnés et leurs BLC actuels

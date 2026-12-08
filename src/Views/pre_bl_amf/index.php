@@ -1,7 +1,8 @@
 <?php
 // src/Views/pre_bl_amf/index.php — BL Tunisie de tous les sites, à regrouper dans un pré-BL AMF
-// Variables : $bls (PreBlAmf::getBlTunisie), $filters, $weeks, $sites, $isAdmin, $baseUrl
+// Variables : $bls (PreBlAmf::getBlTunisie), $colisByBl (PreBlAmf::getColisByBl), $filters, $weeks, $sites, $isAdmin, $baseUrl
 use App\Models\ColisBlc;
+$colisByBl = $colisByBl ?? [];
 
 $fmtQty = fn($q) => is_numeric($q) ? rtrim(rtrim(number_format((float)$q, 3, ',', ' '), '0'), ',') : '';
 $fmtDate = fn($d, $f = 'd/m/y') => $d ? (new DateTime($d))->format($f) : '';
@@ -14,6 +15,16 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
     .pre-badge { background: #e7f1ff; border: 1px solid #9ec5fe; border-radius: .25rem; padding: .05rem .45rem; color: #084298; }
     .sel-list { max-height: 150px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px; }
     .sel-list span { font-family: var(--bs-font-monospace); font-size: .78rem; background: #f1f3f5; border: 1px solid #dee2e6; border-radius: .25rem; padding: 0 .4rem; }
+    /* Ouverture d'une ligne BL : contenu (colis) */
+    #preBlTable tr.bl-row { cursor: pointer; }
+    #preBlTable .bl-toggle { border: 0; background: none; padding: 0 .2rem; color: #6c757d; }
+    #preBlTable .bl-toggle i { transition: transform .15s; }
+    #preBlTable tr.bl-row.open .bl-toggle i { transform: rotate(90deg); }
+    #preBlTable tr.bl-row.open td { border-bottom-color: transparent; }
+    #preBlTable tr.bl-detail > td { background: #f8f9fa; padding: 6px 10px 12px 44px; }
+    #preBlTable .bl-detail table { font-size: .8rem; background: #fff; margin: 0; }
+    #preBlTable .bl-detail th { font-weight: 600; background: #f1f3f5; white-space: nowrap; }
+    #preBlTable .bl-detail .mono { font-family: var(--bs-font-monospace); }
 </style>
 
 <form method="get" action="<?= htmlspecialchars($baseUrl) ?>/pre-bl-amf" class="row gx-2 gy-2 align-items-end mb-2">
@@ -66,6 +77,12 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
             <span class="ms-2 ps-2 border-start border-light">Attribuer un pré-BL AMF</span></button>
         <button type="button" class="btn btn-sm btn-light border" id="clearBtn" title="Tout décocher"><i class="fas fa-times"></i></button>
     </span>
+    <?php if ($bls): ?>
+        <span class="ms-auto">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="expandAll"><i class="fas fa-plus-square me-1"></i>Tout ouvrir</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="collapseAll"><i class="fas fa-minus-square me-1"></i>Tout fermer</button>
+        </span>
+    <?php endif; ?>
 </div>
 
 <?php if (!$bls): ?>
@@ -76,9 +93,10 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
             <thead class="table-light">
                 <tr>
                     <th style="width: 32px;"><input type="checkbox" class="form-check-input" id="checkAll" title="Tout cocher"></th>
+                    <th style="width: 28px;"></th>
                     <th>BL Tunisie</th>
                     <th>Site</th>
-                    <th>Commande(s)</th>
+                    <th>Commande AMF</th>
                     <th>Client(s)</th>
                     <th>CP livraison</th>
                     <th class="text-end">Colis</th>
@@ -90,8 +108,10 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
             </thead>
             <tbody>
             <?php foreach ($bls as $b): ?>
-                <tr data-bl="<?= htmlspecialchars($b['bl_tunisie']) ?>" data-pre="<?= htmlspecialchars($b['pre_bl_amf'] ?? '') ?>" data-cp="<?= htmlspecialchars($b['delivery_postal_codes'] ?? '') ?>">
+                <?php $detailId = 'bl-detail-' . preg_replace('/\D/', '', $b['bl_tunisie']); ?>
+                <tr class="bl-row" data-bl="<?= htmlspecialchars($b['bl_tunisie']) ?>" data-pre="<?= htmlspecialchars($b['pre_bl_amf'] ?? '') ?>" data-cp="<?= htmlspecialchars($b['delivery_postal_codes'] ?? '') ?>">
                     <td><input type="checkbox" class="form-check-input bl-check" aria-label="Sélectionner le BL Tunisie <?= htmlspecialchars($b['bl_tunisie']) ?>"></td>
+                    <td><button type="button" class="bl-toggle" aria-expanded="false" aria-controls="<?= $detailId ?>" title="Voir le contenu du BL Tunisie"><i class="fas fa-chevron-right"></i></button></td>
                     <td class="bl-num">
                         <?php if ($isAdmin): ?>
                             <a href="<?= htmlspecialchars($baseUrl) ?>/commandes-blc/detail?blc=<?= urlencode($b['bl_tunisie']) ?>&site=<?= (int)$b['site_id'] ?>" title="Récapitulatif du BL Tunisie"><?= htmlspecialchars($b['bl_tunisie']) ?></a>
@@ -111,6 +131,37 @@ $nbMissing = count(array_filter($bls, fn($b) => $b['pre_bl_amf'] === null));
                             <div class="small text-muted"><?= $fmtDate($b['pre_bl_at'], 'd/m/y H:i') ?><?= $b['pre_bl_by'] ? ' · ' . htmlspecialchars($b['pre_bl_by']) : '' ?></div>
                         <?php else: ?>
                             <span class="text-muted fst-italic">Aucun</span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <tr class="bl-detail d-none" id="<?= $detailId ?>">
+                    <td colspan="12">
+                        <?php $content = $colisByBl[$b['bl_tunisie']] ?? []; ?>
+                        <?php if (!$content): ?>
+                            <span class="small text-muted fst-italic">Contenu indisponible.</span>
+                        <?php else: ?>
+                            <table class="table table-sm table-bordered">
+                                <thead><tr>
+                                    <th>Colis</th><th>Groupage</th><th>Palette</th><th>Packing List</th><th>Commande AMF</th>
+                                    <th>Ligne</th><th>Réf. article</th><th>Libellé</th><th class="text-end">Qté</th><th>Unité</th>
+                                </tr></thead>
+                                <tbody>
+                                <?php foreach ($content as $c): ?>
+                                    <tr>
+                                        <td class="mono"><?= htmlspecialchars($c['package_number'] ?? '') ?></td>
+                                        <td class="mono"><?= htmlspecialchars($c['groupage'] ?? '') ?></td>
+                                        <td class="mono"><?= htmlspecialchars($c['palette_code'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['pl_reference'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['order_ref'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['line_number'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['article_reference'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['label'] ?? '') ?></td>
+                                        <td class="text-end"><?= $fmtQty($c['quantity']) ?></td>
+                                        <td><?= htmlspecialchars($c['unit'] ?? '') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -153,7 +204,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const table = document.getElementById('preBlTable');
     if (!table) return;
     const baseUrl = '<?= htmlspecialchars($baseUrl, ENT_QUOTES) ?>';
-    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    const rows = Array.from(table.querySelectorAll('tbody tr.bl-row'));
+
+    // Ouverture d'une ligne BL : clic sur le chevron ou sur la ligne (hors case à cocher et lien)
+    function setOpen(row, open) {
+        const detail = document.getElementById(row.querySelector('.bl-toggle').getAttribute('aria-controls'));
+        row.classList.toggle('open', open);
+        row.querySelector('.bl-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (detail) detail.classList.toggle('d-none', !open);
+    }
+    rows.forEach(r => r.addEventListener('click', e => {
+        if (e.target.closest('input, a') ) return;
+        setOpen(r, !r.classList.contains('open'));
+    }));
+    document.getElementById('expandAll').addEventListener('click', () => rows.forEach(r => setOpen(r, true)));
+    document.getElementById('collapseAll').addEventListener('click', () => rows.forEach(r => setOpen(r, false)));
     const bar = document.getElementById('actionBar');
     const modalEl = document.getElementById('preModal');
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);

@@ -56,18 +56,21 @@ class ColisBlc
      * Colis du site, groupés par commande (tri : expédition récente, commande, ligne, colis).
      * Clé 'blc_amf' = N° de BL Tunisie du colis (nom historique gardé pour la vue), 'pre_bl_amf' = son pré-BL AMF éventuel.
      * @param array $filters date_from, date_to (Y-m-d, date d'expédition de la PL),
-     *                       q (commande, client, code postal, colis, OF, BL Tunisie, pré-BL), blc_status ('' | 'missing' | 'filled'),
+     *                       q (commande, client, code postal, colis, OF, BL Tunisie, pré-BL, palette, PL), blc_status ('' | 'missing' | 'filled'),
      *                       blc (N° de BL Tunisie exact : colis de ce BL uniquement)
      */
-    public static function getColis(int $siteId, array $filters = []): array
+    public static function getColis(?int $siteId, array $filters = []): array
     {
-        $where = ["c.type <> 'parent'", "pl.site_id = :site"];
-        $params = [':site' => $siteId];
+        // $siteId null : tous les sites (administrateur global uniquement, contrôlé par OrderBlcController).
+        $where = ["c.type <> 'parent'"];
+        $params = [];
+        if ($siteId !== null) { $where[] = "pl.site_id = :site"; $params[':site'] = $siteId; }
         if (!empty($filters['date_from'])) { $where[] = "pl.ship_date >= :dfrom"; $params[':dfrom'] = $filters['date_from']; }
         if (!empty($filters['date_to']))   { $where[] = "pl.ship_date <= :dto";   $params[':dto'] = $filters['date_to']; }
         if (($filters['q'] ?? '') !== '') {
             $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
-            $cols = ['c.order_number', 'c.client_name', 'c.postal_code', 'c.package_number', 'c.of_number', 'ob.bl_tunisie', 'ob.pre_bl_amf'];
+            $cols = ['c.order_number', 'c.client_name', 'c.postal_code', 'c.package_number', 'c.of_number', 'ob.bl_tunisie', 'ob.pre_bl_amf',
+                     'p.code', 'pl.reference'];
             $or = [];
             foreach ($cols as $i => $col) { $or[] = "$col LIKE :q$i"; $params[":q$i"] = $like; }
             $where[] = '(' . implode(' OR ', $or) . ')';
@@ -79,10 +82,11 @@ class ColisBlc
         $sql = "SELECT c.id, c.package_number, par.package_number AS groupage_number, c.order_number, c.line_number,
                        TRIM(COALESCE(c.client_name, '')) AS client_name, TRIM(COALESCE(c.postal_code, '')) AS postal_code,
                        c.of_number, c.internal_reference, c.article_reference, c.label, c.sku, c.quantity, c.unit,
-                       pl.reference AS pl_reference, pl.ship_date, p.code AS palette_code,
+                       pl.reference AS pl_reference, pl.ship_date, p.code AS palette_code, pl.site_id, st.code AS site_code,
                        ob.bl_tunisie AS blc_amf, ob.pre_bl_amf, ob.delivery_postal_code,
                        ob.bl_tunisie_at AS updated_at, u.username AS updated_by_name
                 " . self::FROM . "
+                LEFT JOIN sites st ON st.id = pl.site_id
                 LEFT JOIN ordre_bl ob ON ob.colis_id = c.id
                 LEFT JOIN users u ON u.id = ob.bl_tunisie_by_user_id
                 WHERE " . implode(' AND ', $where) . "
@@ -92,7 +96,7 @@ class ColisBlc
             $stmt->execute($params);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
-            error_log("Erreur ColisBlc::getColis site {$siteId}: " . $e->getMessage());
+            error_log("Erreur ColisBlc::getColis site " . ($siteId ?? 'tous') . ": " . $e->getMessage());
             return [];
         }
     }
@@ -135,12 +139,13 @@ class ColisBlc
      * Semaines d'expédition (ISO) des PL du site, la plus récente en premier.
      * @return array [['year' => int, 'week' => int, 'nb_pl' => int, 'nb_pal' => int], ...]
      */
-    public static function getShipWeeks(int $siteId): array
+    public static function getShipWeeks(?int $siteId): array
     {
         try {
+            // $siteId null : semaines de tous les sites.
             $stmt = getPDO()->prepare("SELECT pl.ship_date, (SELECT COUNT(*) FROM palettes p WHERE p.packing_list_id = pl.id) AS nb_pal
-                                       FROM packing_lists pl WHERE pl.ship_date IS NOT NULL AND pl.site_id = :site");
-            $stmt->execute([':site' => $siteId]);
+                                       FROM packing_lists pl WHERE pl.ship_date IS NOT NULL" . ($siteId !== null ? " AND pl.site_id = :site" : ''));
+            $stmt->execute($siteId !== null ? [':site' => $siteId] : []);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log("Erreur ColisBlc::getShipWeeks: " . $e->getMessage());
@@ -196,6 +201,11 @@ class ColisBlc
                     . ') : un BL Tunisie ne peut regrouper que des colis d\'un même pré-BL. Sélectionnez-les séparément.'];
             }
             $legacyPre = $selPre[0];
+            // Même colis : le N° de BL Tunisie doit être différent de son N° de pré-BL AMF.
+            if ($legacyPre !== '' && $legacyPre === $blc) {
+                $pdo->rollBack();
+                return ['status' => 'invalid', 'message' => "Le N° de BL Tunisie doit être différent du N° de pré-BL AMF des colis sélectionnés ({$legacyPre})."];
+            }
 
             // Un N° de BL Tunisie est unique, tous sites confondus : il ne désigne qu'un seul groupe de colis.
             // FOR UPDATE verrouille aussi l'index du N° : deux saisies simultanées du même N° ne passent pas toutes les deux.
@@ -261,10 +271,11 @@ class ColisBlc
     }
 
     /**
-     * Retire le BL Tunisie des colis donnés (limités au site). Les colis déjà dans un pré-BL AMF sont laissés tels quels.
+     * Retire le BL Tunisie des colis donnés (limités au site ; $siteId null = tous les sites, administrateur global).
+     * Les colis déjà dans un pré-BL AMF sont laissés tels quels.
      * @return array|false ['removed' => int, 'locked' => int] ou false en cas d'erreur
      */
-    public static function remove(array $colisIds, int $siteId): array|false
+    public static function remove(array $colisIds, ?int $siteId): array|false
     {
         $colisIds = self::cleanIds($colisIds);
         if (!$colisIds) return ['removed' => 0, 'locked' => 0];
@@ -274,8 +285,8 @@ class ColisBlc
             $pdo->beginTransaction();
             $mine = $pdo->prepare("SELECT ob.colis_id, ob.bl_tunisie, ob.pre_bl_amf " . self::FROM . "
                                    JOIN ordre_bl ob ON ob.colis_id = c.id
-                                   WHERE c.id IN ($in) AND pl.site_id = ? AND ob.bl_tunisie IS NOT NULL FOR UPDATE");
-            $mine->execute(array_merge($colisIds, [$siteId]));
+                                   WHERE c.id IN ($in)" . ($siteId !== null ? " AND pl.site_id = ?" : '') . " AND ob.bl_tunisie IS NOT NULL FOR UPDATE");
+            $mine->execute($siteId !== null ? array_merge($colisIds, [$siteId]) : $colisIds);
             $rows = $mine->fetchAll(PDO::FETCH_ASSOC);
             $free = array_map(fn($r) => (int)$r['colis_id'], array_filter($rows, fn($r) => $r['pre_bl_amf'] === null));
             $locked = count($rows) - count($free);
@@ -294,8 +305,8 @@ class ColisBlc
     }
 
     /**
-     * BL Tunisie et pré-BL AMF des colis donnés (pour les exports).
-     * @return array [colis_id => "BL Tunisie · pré-BL AMF"]
+     * Pré-BL AMF des colis donnés (pour les exports XLSX / PDF des colis d'une PL).
+     * @return array [colis_id => "pré-BL AMF"] (colis sans pré-BL absents)
      */
     public static function getMap(array $colisIds): array
     {
@@ -303,16 +314,49 @@ class ColisBlc
         if (!$colisIds) return [];
         try {
             $in = implode(',', array_fill(0, count($colisIds), '?'));
-            $stmt = getPDO()->prepare("SELECT colis_id, bl_tunisie, pre_bl_amf FROM ordre_bl WHERE colis_id IN ($in)");
+            $stmt = getPDO()->prepare("SELECT colis_id, pre_bl_amf FROM ordre_bl WHERE colis_id IN ($in) AND pre_bl_amf IS NOT NULL AND pre_bl_amf <> ''");
             $stmt->execute($colisIds);
             $map = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-                $map[(int)$r['colis_id']] = trim(($r['bl_tunisie'] ?? '') . ($r['pre_bl_amf'] !== null ? ' · pré-BL ' . $r['pre_bl_amf'] : ''), ' ·');
+                $map[(int)$r['colis_id']] = (string)$r['pre_bl_amf'];
             }
             return $map;
         } catch (PDOException $e) {
             error_log("Erreur ColisBlc::getMap: " . $e->getMessage());
             return [];
+        }
+    }
+
+    /**
+     * Sites des colis donnés (hors groupages) : sert à l'administrateur en vue « Tous les sites »,
+     * dont l'attribution se fait sur le site des colis cochés. @return int[]|null null en cas d'erreur
+     */
+    public static function sitesOfColis(array $colisIds): ?array
+    {
+        $colisIds = self::cleanIds($colisIds);
+        if (!$colisIds) return [];
+        $in = implode(',', array_fill(0, count($colisIds), '?'));
+        try {
+            $stmt = getPDO()->prepare("SELECT DISTINCT pl.site_id " . self::FROM . " WHERE c.id IN ($in) AND c.type <> 'parent'");
+            $stmt->execute($colisIds);
+            return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        } catch (PDOException $e) {
+            error_log("Erreur ColisBlc::sitesOfColis: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /** Site du BL Tunisie (un N° n'existe que sur un seul site), null si introuvable. */
+    public static function siteOfBl(string $blc): ?int
+    {
+        try {
+            $stmt = getPDO()->prepare("SELECT MIN(pl.site_id) " . self::FROM . " JOIN ordre_bl ob ON ob.colis_id = c.id WHERE ob.bl_tunisie = ?");
+            $stmt->execute([$blc]);
+            $site = $stmt->fetchColumn();
+            return $site === false || $site === null ? null : (int)$site;
+        } catch (PDOException $e) {
+            error_log("Erreur ColisBlc::siteOfBl: " . $e->getMessage());
+            return null;
         }
     }
 
