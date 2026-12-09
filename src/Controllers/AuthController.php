@@ -33,7 +33,9 @@ class AuthController extends BaseController
         'pageTitle' => 'Connexion - ' . APP_NAME,
         'request' => $request // << AJOUTER L'OBJET REQUEST ICI
     ];
-    
+
+    // Page autonome (sans barre latérale ni en-tête du back-office).
+    $this->layout = 'layouts/auth_layout.php';
     return $this->view('auth/login.php', $data);
     }
 
