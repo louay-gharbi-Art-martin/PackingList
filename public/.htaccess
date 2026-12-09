@@ -1,4 +1,6 @@
 RewriteEngine On
+# API tablette : transmet l'en-tête Authorization (jeton Bearer) à PHP, souvent retiré par Apache (CGI / PHP-FPM).
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # If the request is for an existing file or directory, serve it directly
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
