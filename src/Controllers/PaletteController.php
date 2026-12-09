@@ -11,6 +11,7 @@ use App\Models\PackingList;
 use App\Models\Site; // Pour le filtre par site
 use App\Models\User; // Pour récupérer les noms des utilisateurs
 use App\Models\Colis;
+use App\Models\TypeEmballage;
 use App\Services\QrCodeService;
 
 
@@ -49,8 +50,15 @@ class PaletteController extends BaseController
             return $this->redirect('/packing-lists/show/' . $packingListId);
         }
 
+        // Type de palette obligatoire, choisi dans la liste déroulante
+        $typeId = (int)$request->post('type_emballage_id', 0);
+        if ($typeId <= 0 || !TypeEmballage::estActif($typeId, 'palette')) {
+            $this->flash(FLASH_ERROR, "Choisissez le type de palette.");
+            return $this->redirect('/packing-lists/show/' . $packingListId);
+        }
+
         $userId = Auth::id();
-        $newPalette = Palette::create($packingListId, $userId);
+        $newPalette = Palette::create($packingListId, $userId, $typeId);
 
         if ($newPalette) {
             $this->flash(FLASH_SUCCESS, "Palette " . htmlspecialchars($newPalette->code) . " générée avec succès pour la PL " . htmlspecialchars($packingList->reference) . ".");
@@ -269,6 +277,30 @@ public function indexAll(Request $request): Response
         } else {
             $this->flash(FLASH_ERROR, "Erreur lors de la mise à jour du max colis. Vérifiez que le nouveau max n'est pas inférieur au nombre de colis déjà scannés.");
             $_SESSION['edit_max_colis_error'] = $id;
+        }
+        return $this->redirect('/palettes/show/' . $id);
+    }
+
+    /** Change le type de palette (P1, P2, P3…) d'une palette générée ou ouverte. */
+    public function updateType(Request $request, int $id): Response
+    {
+        $this->authorize('palette_update_max_colis');
+        $palette = Palette::findById($id);
+        if (!$palette) { $this->flash(FLASH_ERROR, "Palette non trouvée."); return $this->redirect('/palettes'); }
+        if ($r = $this->denyIfNotAccessible($palette, '/packing-lists')) return $r;
+        if (!in_array($palette->status, ['generated', 'open'], true)) {
+            $this->flash(FLASH_ERROR, "Le type ne peut être modifié que pour une palette générée ou ouverte.");
+            return $this->redirect('/palettes/show/' . $id);
+        }
+
+        $typeId = (int)$request->post('type_emballage_id');
+        if ($typeId === (int)$palette->type_emballage_id) {
+            return $this->redirect('/palettes/show/' . $id);
+        }
+        if (Palette::updateType($id, $typeId)) {
+            $this->flash(FLASH_SUCCESS, "Type de la palette " . htmlspecialchars($palette->code) . " : " . htmlspecialchars(TypeEmballage::libelle($typeId) ?? '') . ".");
+        } else {
+            $this->flash(FLASH_ERROR, "Type de palette invalide ou palette non modifiable.");
         }
         return $this->redirect('/palettes/show/' . $id);
     }

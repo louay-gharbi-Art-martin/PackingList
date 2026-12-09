@@ -114,7 +114,14 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
             </div>
 
             <div class="col-md-4">
-                
+                <?php $canEditType = in_array($palette->status, ['generated', 'open'], true) && Auth::can('palette_update_max_colis'); ?>
+                <p class="mb-1"><strong>Type :</strong> <?= htmlspecialchars(\App\Models\TypeEmballage::libelle($palette->type_emballage_id) ?? 'Non renseigné') ?>
+                    <?php if ($canEditType): ?>
+                        <button type="button" class="btn btn-xs btn-outline-secondary ms-1 py-0 px-1" data-bs-toggle="modal" data-bs-target="#editTypeModal" title="Modifier le type de palette">
+                            <i class="fas fa-edit fa-xs"></i>
+                        </button>
+                    <?php endif; ?>
+                </p>
                 <p class="mb-1"><strong>Max Colis :</strong> <?= htmlspecialchars($palette->max_colis ?? 'N/D') ?>
                     <?php if ($palette->status === 'open' && Auth::can('palette_update_max_colis')): ?>
                         <button type="button" class="btn btn-xs btn-outline-secondary ms-1 py-0 px-1" data-bs-toggle="modal" data-bs-target="#editMaxColisModal" title="Modifier Max Colis">
@@ -163,6 +170,30 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
         <?php endif; ?>
     </div>
 </div>
+
+<!-- Modale pour Modifier le type de palette -->
+<?php if ($canEditType): ?>
+<div class="modal fade" id="editTypeModal" tabindex="-1" aria-labelledby="editTypeModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="<?= htmlspecialchars($baseUrl) ?>/palettes/update-type/<?= $palette->id ?>" method="post">
+            <?= \App\Lib\Csrf::field() ?>
+        <div class="modal-header"><h5 class="modal-title" id="editTypeModalLabel">Modifier le type de palette</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <label for="type_emballage_edit" class="form-label">Type pour <strong><?= htmlspecialchars($palette->code) ?></strong> :</label>
+          <select class="form-select" id="type_emballage_edit" name="type_emballage_id" required>
+            <?php if ($palette->type_emballage_id === null): ?><option value="" selected disabled>— Choisir —</option><?php endif; ?>
+            <?php foreach (\App\Models\TypeEmballage::getActifs('palette') as $t): ?>
+              <option value="<?= (int)$t['id'] ?>" <?= (int)$t['id'] === (int)$palette->type_emballage_id ? 'selected' : '' ?>><?= htmlspecialchars($t['libelle']) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
 
 <!-- Modale pour Modifier Max Colis -->
 <?php if ($palette->status === 'open' && Auth::can('palette_update_max_colis')): ?>

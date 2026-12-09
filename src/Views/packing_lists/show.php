@@ -193,10 +193,7 @@ if (!empty($synthesisData)) {
                     <h5 class="mb-0">Palettes de la PL</h5>
                     <div>
                         <?php if ($packingList->status === 'open' && Auth::can('palette_create')): ?>
-                            <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/<?= $packingList->id ?>/palettes/store" method="post" style="display:inline-block;" class="me-1">
-            <?= \App\Lib\Csrf::field() ?>
-                                <button type="submit" class="btn btn-sm btn-success" title="Nouvelle palette unique"><i class="fas fa-plus"></i> Palette Unique</button>
-                            </form>
+                            <button type="button" class="btn btn-sm btn-success me-1" data-bs-toggle="modal" data-bs-target="#generatePaletteModal" title="Nouvelle palette unique"><i class="fas fa-plus"></i> Palette Unique</button>
                             <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#generateMultiplePalettesModal" title="Générer plusieurs palettes"><i class="fas fa-cubes"></i> Multi-Palettes</button>
                         <?php endif; ?>
                         <?php if (isset($palettes) && !empty($palettes) && Auth::can('palette_read_details')): ?>
@@ -225,7 +222,11 @@ if (!empty($synthesisData)) {
                                 <?php foreach ($palettes as $palette): ?>
                                     <tr>
                                         <td><input type="checkbox" class="palette-print-checkbox" value="<?= $palette->id ?>"></td>
-                                        <td><a href="<?= htmlspecialchars($baseUrl) ?>/palettes/show/<?= $palette->id ?>" class="fw-bold"><?= htmlspecialchars($palette->code) ?></a></td>
+                                        <td><a href="<?= htmlspecialchars($baseUrl) ?>/palettes/show/<?= $palette->id ?>" class="fw-bold"><?= htmlspecialchars($palette->code) ?></a>
+                                            <?php if ($typeLib = \App\Models\TypeEmballage::libelle($palette->type_emballage_id)): ?>
+                                                <div class="small text-muted"><?= htmlspecialchars($typeLib) ?></div>
+                                            <?php endif; ?>
+                                        </td>
                                         <td>
                                             <?php 
                                                 $pStatClass = $palette->status === 'open' ? 'success' : ($palette->status === 'closed' ? 'secondary' : 'info text-dark');
@@ -321,6 +322,43 @@ if (!empty($synthesisData)) {
 </div>
 
 <!-- MODALS -->
+<?php
+// Liste déroulante des types de palette (obligatoire à la génération)
+$typesPalette = $typesPalette ?? [];
+$typePaletteSelect = function (string $id) use ($typesPalette): string {
+    $html = '<label class="form-label" for="' . $id . '">Type de palette :</label>'
+          . '<select class="form-select" id="' . $id . '" name="type_emballage_id" required>'
+          . '<option value="">— Choisir —</option>';
+    foreach ($typesPalette as $t) {
+        $html .= '<option value="' . (int)$t['id'] . '">' . htmlspecialchars($t['libelle']) . '</option>';
+    }
+    return $html . '</select>';
+};
+?>
+<div class="modal fade" id="generatePaletteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <form action="<?= htmlspecialchars($baseUrl) ?>/packing-lists/<?= $packingList->id ?>/palettes/store" method="post">
+            <?= \App\Lib\Csrf::field() ?>
+        <div class="modal-header">
+          <h5 class="modal-title">Générer une Palette</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group mb-3">
+            <?= $typePaletteSelect('type_palette_unique') ?>
+            <?php if (!$typesPalette): ?><div class="form-text text-danger">Aucun type de palette actif.</div><?php endif; ?>
+          </div>
+        </div>
+        <div class="modal-footer border-top-0">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-success btn-sm">Générer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="generateMultiplePalettesModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-sm">
     <div class="modal-content">
@@ -334,6 +372,9 @@ if (!empty($synthesisData)) {
           <div class="form-group mb-3">
             <label class="form-label">Nombre de palettes (1-50) :</label>
             <input type="number" class="form-control" name="number_of_palettes_to_generate" min="1" max="50" value="1" required>
+          </div>
+          <div class="form-group mb-3">
+            <?= $typePaletteSelect('type_palette_multi') ?>
           </div>
         </div>
         <div class="modal-footer border-top-0">

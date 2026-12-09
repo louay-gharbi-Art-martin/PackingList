@@ -14,6 +14,7 @@ class Palette
     public int $id;
     public int $packing_list_id;
     public string $code;
+    public ?int $type_emballage_id = null; // Type de palette (types_emballage)
     public ?string $qr_code_path = null;
     public string $status;
     public ?int $max_colis;
@@ -44,7 +45,7 @@ class Palette
     // ... TOUTES LES AUTRES MÉTHODES (findById, create, etc.) RESTENT INCHANGÉES ...
     // ... Seules les méthodes de recherche sont ajoutées/modifiées à la fin.
 
-    public static function create(int $packingListId, ?int $userId = null): Palette|false
+    public static function create(int $packingListId, ?int $userId = null, ?int $typeEmballageId = null): Palette|false
     {
         $pdo = getPDO();
         try {
@@ -52,11 +53,12 @@ class Palette
 
           $initialStatus = 'generated';
             $temporaryCode = 'TEMP_PAL_' . time() . '_' . random_int(1000, 9999) . '_' . uniqid();
-            $sqlInsert = "INSERT INTO palettes (packing_list_id, code, status, created_by_user_id, created_at, updated_at) 
-                          VALUES (:packing_list_id, :code, :status, :created_by_user_id, NOW(), NOW())";
+            $sqlInsert = "INSERT INTO palettes (packing_list_id, code, type_emballage_id, status, created_by_user_id, created_at, updated_at)
+                          VALUES (:packing_list_id, :code, :type_emballage_id, :status, :created_by_user_id, NOW(), NOW())";
             $stmtInsert = $pdo->prepare($sqlInsert);
             $stmtInsert->bindParam(':packing_list_id', $packingListId, PDO::PARAM_INT);
             $stmtInsert->bindValue(':code', $temporaryCode);
+            $stmtInsert->bindValue(':type_emballage_id', $typeEmballageId, $typeEmballageId ? PDO::PARAM_INT : PDO::PARAM_NULL);
             $stmtInsert->bindValue(':status', $initialStatus);
             $stmtInsert->bindValue(':created_by_user_id', $userId, $userId ? PDO::PARAM_INT : PDO::PARAM_NULL);
             if (!$stmtInsert->execute()) { $pdo->rollBack(); error_log("Palette::create - Échec insertion initiale."); return false; }
@@ -130,6 +132,7 @@ class Palette
         $palette->id = (int)$data['id'];
         $palette->packing_list_id = (int)$data['packing_list_id'];
         $palette->code = $data['code'];
+        $palette->type_emballage_id = isset($data['type_emballage_id']) ? (int)$data['type_emballage_id'] : null;
         $palette->qr_code_path = $data['qr_code_path'] ?? null;
         $palette->status = $data['status'];
         $palette->max_colis = isset($data['max_colis']) ? (int)$data['max_colis'] : null;
@@ -168,6 +171,17 @@ class Palette
             $stmt->bindParam(':max_colis', $newMaxColis, PDO::PARAM_INT); $stmt->bindParam(':id', $id, PDO::PARAM_INT);
             $stmt->execute(); return $stmt->rowCount() > 0;
         } catch (PDOException $e) { error_log("Erreur Palette::updateMaxColis ID {$id}: " . $e->getMessage()); return false; }
+    }
+
+    /** Change le type de palette (types_emballage, catégorie palette) d'une palette générée ou ouverte. */
+    public static function updateType(int $id, int $typeId): bool {
+        if (!TypeEmballage::estActif($typeId, 'palette')) { return false; }
+        $sql = "UPDATE palettes SET type_emballage_id = :type_id, updated_at = NOW() WHERE id = :id AND status IN ('generated', 'open')";
+        try {
+            $stmt = getPDO()->prepare($sql);
+            $stmt->execute([':type_id' => $typeId, ':id' => $id]);
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) { error_log("Erreur Palette::updateType ID {$id}: " . $e->getMessage()); return false; }
     }
 
     public static function findById(int $id): ?Palette {

@@ -133,6 +133,7 @@ $router->get('/palettes/qr/{id}', [PaletteController::class, 'qrCode']); // QR g
 $router->get('/palettes/qr/{id}/print', [PaletteController::class, 'qrCodePrint']);
 $router->post('/palettes/open/{id}', [PaletteController::class, 'processOpening']); // Saisie de max_colis après premier "scan"
 $router->post('/palettes/update-max-colis/{id}', [PaletteController::class, 'updateMaxColis']);
+$router->post('/palettes/update-type/{id}', [PaletteController::class, 'updateType']); // type de palette (P1, P2, P3…)
 $router->post('/palettes/close/{id}', [PaletteController::class, 'closePalette']);
 $router->post('/palettes/delete/{id}', [PaletteController::class, 'delete']);
 $router->post('/palettes/force-delete/{id}', [PaletteController::class, 'forceDelete']);

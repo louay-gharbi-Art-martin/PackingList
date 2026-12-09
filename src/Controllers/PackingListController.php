@@ -13,6 +13,7 @@ use App\Models\Palette;
 use App\Models\Site;
 use App\Models\Reception;
 use App\Models\ColisBlc;
+use App\Models\TypeEmballage;
 // Pour PhpSpreadsheet (XLSX)
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -234,6 +235,7 @@ class PackingListController extends BaseController
                 'totalScannedQuantityPL' => $totalScannedQuantityPL, 
                 'quantitiesByPalette' => $quantitiesByPalette,
                 'aggregationSummary' => $aggregationSummary, // Transmis à la vue
+                'typesPalette' => TypeEmballage::getActifs('palette'), // Liste déroulante de génération
                 'reception' => Reception::findByPackingListId($id) // Réception France éventuelle (lecture seule)
             ];
             
@@ -422,13 +424,20 @@ class PackingListController extends BaseController
             return $this->redirect('/packing-lists/show/' . $packingListId);
         }
 
+        // Type de palette obligatoire (le même pour toutes les palettes générées)
+        $typeId = (int)$request->post('type_emballage_id', 0);
+        if ($typeId <= 0 || !TypeEmballage::estActif($typeId, 'palette')) {
+            $this->flash(FLASH_ERROR, "Choisissez le type de palette.");
+            return $this->redirect('/packing-lists/show/' . $packingListId);
+        }
+
         $userId = Auth::id();
         $palettesGeneratedCount = 0;
         $errorsEncountered = 0;
         $generatedPaletteCodes = [];
 
         for ($i = 0; $i < $numberOfPalettes; $i++) {
-            $newPalette = Palette::create($packingListId, $userId);
+            $newPalette = Palette::create($packingListId, $userId, $typeId);
             if ($newPalette) {
                 $palettesGeneratedCount++;
                 $generatedPaletteCodes[] = $newPalette->code; // Stocker les codes pour un message
