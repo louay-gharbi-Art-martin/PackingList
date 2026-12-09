@@ -97,8 +97,8 @@ use App\Models\Site as SiteModel; // Pour le type hinting
                         <td>
                             <?php 
                                 $statusClass = 'secondary'; $statusText = htmlspecialchars(ucfirst($pl->status));
-                                if ($pl->status === 'open') { $statusClass = 'success'; $statusText = 'Ouverte'; }
-                                elseif ($pl->status === 'closed') { $statusClass = 'dark'; $statusText = 'Fermée'; }
+                                if ($pl->status === 'open') { $statusClass = 'success status-open'; $statusText = 'Ouverte'; }
+                                elseif ($pl->status === 'closed') { $statusClass = 'dark status-closed'; $statusText = 'Fermée'; }
                             ?>
                             <span class="badge bg-<?= $statusClass ?>"><?= $statusText ?></span>
                         </td>

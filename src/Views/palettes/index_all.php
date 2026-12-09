@@ -102,8 +102,8 @@ $currentUserForPaletteFilter = Auth::user(); // Pour déterminer si on affiche l
                                 $status = $p['status'];
                                 $sClass = 'light text-dark'; $sText = htmlspecialchars(ucfirst($status));
                                 if ($status === 'generated') { $sClass = 'info text-dark'; $sText = 'Générée'; }
-                                elseif ($status === 'open') { $sClass = 'success'; $sText = 'Ouverte'; }
-                                elseif ($status === 'closed') { $sClass = 'secondary'; $sText = 'Fermée'; }
+                                elseif ($status === 'open') { $sClass = 'success status-open'; $sText = 'Ouverte'; }
+                                elseif ($status === 'closed') { $sClass = 'secondary status-closed'; $sText = 'Fermée'; }
                             ?>
                             <span class="badge bg-<?= $sClass ?>"><?= $sText ?></span>
                         </td>

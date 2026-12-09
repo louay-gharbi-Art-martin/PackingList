@@ -200,6 +200,9 @@ body {
 .am-theme .badge.bg-primary, .am-theme .badge.bg-dark { background-color: var(--am-navy) !important; color: #fff !important; }
 .am-theme .badge.bg-info { background-color: var(--am-info) !important; color: #fff !important; }
 .am-theme .badge.bg-danger { background-color: var(--am-danger) !important; color: #fff !important; }
+/* Statut des PL et des palettes : Ouverte en vert foncé, Fermée en rouge */
+.am-theme .badge.status-open { background-color: #146C43 !important; color: #fff !important; }
+.am-theme .badge.status-closed { background-color: #C92A2A !important; color: #fff !important; }
 
 /* Messages */
 .am-theme .alert { border-radius: 8px; }

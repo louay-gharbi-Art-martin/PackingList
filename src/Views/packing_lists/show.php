@@ -158,7 +158,7 @@ if (!empty($synthesisData)) {
             <div class="col-md-6">
                 <p class="mb-2"><strong>Statut :</strong>
                     <?php 
-                        $statusClass = $packingList->status === 'open' ? 'success' : 'secondary';
+                        $statusClass = $packingList->status === 'open' ? 'success status-open' : 'secondary status-closed';
                         $statusText = $packingList->status === 'open' ? 'Ouverte' : 'Fermée';
                     ?>
                     <span class="badge bg-<?= $statusClass ?>"><?= $statusText ?></span>
@@ -229,7 +229,7 @@ if (!empty($synthesisData)) {
                                         </td>
                                         <td>
                                             <?php 
-                                                $pStatClass = $palette->status === 'open' ? 'success' : ($palette->status === 'closed' ? 'secondary' : 'info text-dark');
+                                                $pStatClass = $palette->status === 'open' ? 'success status-open' : ($palette->status === 'closed' ? 'secondary status-closed' : 'info text-dark');
                                             ?>
                                             <span class="badge bg-<?= $pStatClass ?>"><?= ucfirst($palette->status) ?></span>
                                         </td>

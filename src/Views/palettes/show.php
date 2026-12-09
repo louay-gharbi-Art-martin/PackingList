@@ -105,8 +105,8 @@ $fullQrUrl = htmlspecialchars($baseUrl) . '/palettes/qr/' . (int)$palette->id; /
                     <?php 
                         $palStatusClassShow = 'light text-dark'; $palStatusTextShow = htmlspecialchars(ucfirst($palette->status));
                         if ($palette->status === 'generated') { $palStatusClassShow = 'info text-dark'; $palStatusTextShow = 'Générée'; }
-                        elseif ($palette->status === 'open') { $palStatusClassShow = 'success'; $palStatusTextShow = 'Ouverte'; }
-                        elseif ($palette->status === 'closed') { $palStatusClassShow = 'secondary'; $palStatusTextShow = 'Fermée'; }
+                        elseif ($palette->status === 'open') { $palStatusClassShow = 'success status-open'; $palStatusTextShow = 'Ouverte'; }
+                        elseif ($palette->status === 'closed') { $palStatusClassShow = 'secondary status-closed'; $palStatusTextShow = 'Fermée'; }
                     ?>
                     <span class="badge bg-<?= $palStatusClassShow ?>"><?= $palStatusTextShow ?></span>
                 </p>
