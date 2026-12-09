@@ -82,20 +82,20 @@ if ($showGroupageAlert) {
 
     /* Animation pulse pour le champ de scan */
     @keyframes scanPulse {
-        0% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.4); }
-        70% { box-shadow: 0 0 0 10px rgba(40, 167, 69, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0); }
+        0% { box-shadow: 0 0 0 0 rgba(30, 122, 79, 0.4); }
+        70% { box-shadow: 0 0 0 10px rgba(30, 122, 79, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(30, 122, 79, 0); }
     }
     #colisQrPayload:focus {
         animation: scanPulse 1.5s infinite;
-        border-color: #28a745;
+        border-color: var(--am-ok-dot, #1E7A4F);
     }
 
-    /* Animation succès (checkmark) */
+    /* Animation succès : fond et bordure du message de scan réussi (palette Art Martin) */
     @keyframes successFlash {
-        0% { background-color: transparent; }
-        30% { background-color: #d4edda; }
-        100% { background-color: transparent; }
+        0% { background-color: transparent; box-shadow: none; }
+        30% { background-color: var(--am-scan-ok-bg, rgba(74,222,128,.14)); box-shadow: 0 0 0 2px var(--am-scan-ok-border, rgba(74,222,128,.45)); }
+        100% { background-color: transparent; box-shadow: none; }
     }
     .scan-success-flash .colis-scan-area {
         animation: successFlash 0.8s ease-out;
@@ -152,7 +152,7 @@ if ($showGroupageAlert) {
         gap: 10px;
     }
     .scan-toast i { font-size: 1.2rem; }
-    .scan-toast-success { background: #28a745; }
+    .scan-toast-success { background: var(--am-ok-dot, #1E7A4F); }
     .scan-toast-error { background: #dc3545; }
     .scan-toast-info { background: #17a2b8; }
     .scan-toast-warning { background: #ffc107; color: #333; }
@@ -502,8 +502,10 @@ document.addEventListener('DOMContentLoaded', function() {
             bar.style.width = pct + '%';
             bar.textContent = pct + '%';
             bar.setAttribute('aria-valuenow', pct);
-            bar.classList.toggle('bg-success', pct < 75);
-            bar.classList.toggle('bg-warning', pct >= 75 && pct < 100);
+            // Palette : bleu nuit, accent à partir de 75 %, vert une fois pleine (comme l'affichage initial)
+            bar.classList.remove('bg-success', 'bg-warning');
+            bar.classList.toggle('is-high', pct >= 75 && pct < 100);
+            bar.classList.toggle('is-full', pct >= 100);
         }
         if (badge) badge.textContent = colisCount + ' / ' + (maxColis || '∞') + ' colis';
         if (countDisplay) countDisplay.textContent = 'Total: ' + colisCount;
@@ -520,7 +522,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Ajouter le nouveau scan en haut
         const li = document.createElement('li');
         li.className = 'list-group-item py-1 px-2 small d-flex justify-content-between align-items-center recent-scan-item';
-        li.style.borderLeft = '3px solid #28a745';
+        li.style.borderLeft = '3px solid var(--am-ok-dot, #1E7A4F)'; // pastille de validation du scan
         li.innerHTML = '<span><strong>' + (data.package_number || '') + '</strong><span class="text-muted ms-2">' + (data.of_number || '') + '</span></span>' +
                        '<small class="text-muted">' + (data.time || '') + '</small>';
         list.prepend(li);
@@ -589,7 +591,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 colisQrPayloadInput.placeholder = 'Scanner le QR code du colis ici...';
                 
                 // Animation de validation visuelle sur le champ
-                colisQrPayloadInput.style.borderColor = '#28a745';
+                colisQrPayloadInput.style.borderColor = '#1E7A4F';
                 setTimeout(() => {
                     colisQrPayloadInput.style.borderColor = '';
                 }, 500);

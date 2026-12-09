@@ -19,13 +19,13 @@ use App\Models\Site as SiteModel;
     gap: 1.25rem;
 }
 
-/* Top bar (bandeau dashboard) */
+/* Top bar (bandeau dashboard) — palette Art Martin (public/css/theme.css) */
 .dash-topbar {
     position: relative;
-    background: #1e293b;            /* slate 800 — neutre, institutionnel */
+    background: var(--am-navy);
     border-radius: 10px;
     padding: 22px 28px;
-    color: #e2e8f0;
+    color: var(--am-text-on-navy);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -39,20 +39,21 @@ use App\Models\Site as SiteModel;
     position: absolute;
     top: 0; left: 0; bottom: 0;
     width: 4px;
-    background: #3b82f6;            /* bleu accent sobre */
+    background: var(--am-accent);   /* filet d'accent */
 }
 .dash-topbar .topbar-main { min-width: 0; }
 .dash-topbar .topbar-title {
-    font-size: 1.15rem;
+    font-family: var(--am-font-title);
+    font-size: 1.2rem;
     font-weight: 600;
     margin: 0;
-    letter-spacing: 0.01em;
-    color: #f8fafc;
+    letter-spacing: 0;
+    color: #fff;
 }
 .dash-topbar .topbar-meta {
     margin: 6px 0 0;
     font-size: 0.8rem;
-    color: #94a3b8;
+    color: var(--am-text-on-navy);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -63,33 +64,34 @@ use App\Models\Site as SiteModel;
     align-items: center;
     gap: 5px;
 }
-.dash-topbar .topbar-meta .meta-sep { color: #475569; }
-.dash-topbar .topbar-meta .meta-value { color: #cbd5e1; font-weight: 500; }
+.dash-topbar .topbar-meta .meta-sep { color: color-mix(in srgb, var(--am-text-on-navy) 45%, var(--am-navy)); }
+.dash-topbar .topbar-meta .meta-value { color: #fff; font-weight: 500; }
 .dash-topbar .topbar-time { text-align: right; flex-shrink: 0; }
 .dash-topbar .topbar-time .current-time {
+    font-family: var(--am-font-mono);
     font-size: 1.5rem;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
-    color: #f1f5f9;
+    color: #fff;
 }
 .dash-topbar .topbar-time .current-date {
     font-size: 0.75rem;
-    color: #94a3b8;
+    color: var(--am-text-on-navy);
     margin-top: 2px;
 }
 
 /* Widget cards */
 .dashboard-widget {
-    background: white;
+    background: var(--am-surface);
     border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    border: 1px solid #e9ecef;
+    box-shadow: 0 1px 2px rgba(31, 42, 68, 0.04);
+    border: 1px solid var(--am-border);
     overflow: hidden;
 }
 .dashboard-widget .widget-header {
     padding: 14px 20px;
-    border-bottom: 1px solid #e9ecef;
+    border-bottom: 1px solid var(--am-sep);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -99,7 +101,12 @@ use App\Models\Site as SiteModel;
     margin: 0;
     font-size: 0.95rem;
     font-weight: 600;
+    color: var(--am-navy);
 }
+/* Icônes des titres : une seule couleur, l'accent */
+.dashboard-widget .widget-header h5 > i { color: var(--am-accent) !important; }
+.dashboard-widget .widget-header.bg-dark { background: var(--am-navy) !important; border-bottom-color: var(--am-navy); }
+.dashboard-widget .widget-header.bg-dark h5, .dashboard-widget .widget-header.bg-dark h5 > i { color: #fff !important; }
 .dashboard-widget .widget-body { padding: 16px 20px; }
 .dashboard-widget .widget-body:last-child { padding-bottom: 20px; }
 
@@ -110,11 +117,11 @@ use App\Models\Site as SiteModel;
     gap: 12px;
 }
 .kpi-card {
-    background: #f8f9fc;
+    background: var(--am-surface-2);
     border-radius: 10px;
     padding: 16px;
     text-align: center;
-    border: 1px solid #e9ecef;
+    border: 1px solid var(--am-border);
     transition: transform 0.15s;
 }
 .kpi-card:hover { transform: translateY(-2px); }
@@ -128,19 +135,22 @@ use App\Models\Site as SiteModel;
     font-size: 1.1rem;
 }
 .kpi-card .kpi-value {
+    font-family: var(--am-font-title);
     font-size: 1.8rem;
     font-weight: 700;
     line-height: 1.2;
+    color: var(--am-navy);
+    font-variant-numeric: tabular-nums;
 }
 .kpi-card .kpi-label {
     font-size: 0.78rem;
-    color: #6c757d;
+    color: var(--am-text-2);
     margin-top: 2px;
 }
-.kpi-icon-pl { background: #e8f5e9; color: #2e7d32; }
-.kpi-icon-palette { background: #e3f2fd; color: #1565c0; }
-.kpi-icon-colis { background: #fce4ec; color: #c62828; }
-.kpi-icon-close { background: #fff3e0; color: #e65100; }
+.kpi-icon-pl { background: var(--am-ok-bg); color: var(--am-ok-text); }
+.kpi-icon-palette { background: var(--am-groupage-bg); color: var(--am-navy); }
+.kpi-icon-colis { background: var(--am-accent-soft); color: var(--am-accent); }
+.kpi-icon-close { background: var(--am-sep); color: var(--am-text-2); }
 
 /* Palette active widget */
 .active-palette-card {
@@ -150,7 +160,7 @@ use App\Models\Site as SiteModel;
 }
 .active-palette-card .palette-icon {
     width: 56px; height: 56px;
-    background: linear-gradient(135deg, #28a745, #20c997);
+    background: var(--am-navy);
     border-radius: 12px;
     display: flex;
     align-items: center;
@@ -161,17 +171,17 @@ use App\Models\Site as SiteModel;
 }
 .active-palette-card .palette-details { flex: 1; min-width: 0; }
 .active-palette-card .palette-details .palette-code {
-    font-weight: 700;
-    font-size: 1.1rem;
+    font-family: var(--am-font-mono);
+    font-weight: 600;
+    font-size: 1.05rem;
 }
 .active-palette-card .palette-details .palette-meta {
     font-size: 0.8rem;
-    color: #6c757d;
+    color: var(--am-text-2);
 }
 .active-palette-card .palette-details .progress {
     height: 8px;
     margin-top: 6px;
-    background: #e9ecef;
 }
 .active-palette-card .palette-actions { flex-shrink: 0; }
 
@@ -196,23 +206,24 @@ use App\Models\Site as SiteModel;
     max-width: 40px;
     min-height: 4px;
     border-radius: 4px 4px 0 0;
-    background: linear-gradient(180deg, #667eea, #764ba2);
-    transition: height 0.3s ease;
+    background: var(--am-navy);
+    transition: height 0.3s ease, background-color 0.15s;
     position: relative;
 }
 .activity-chart .bar-wrapper:hover .bar {
-    opacity: 0.8;
+    background: var(--am-accent);
 }
 .activity-chart .bar-label {
     font-size: 0.6rem;
-    color: #6c757d;
+    color: var(--am-text-2);
     margin-top: 4px;
     text-transform: uppercase;
 }
 .activity-chart .bar-count {
+    font-family: var(--am-font-mono);
     font-size: 0.65rem;
-    font-weight: 600;
-    color: #495057;
+    font-weight: 500;
+    color: var(--am-text-sub);
     margin-bottom: 2px;
 }
 
@@ -223,12 +234,13 @@ use App\Models\Site as SiteModel;
     align-items: center;
     gap: 10px;
     padding: 8px 0;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--am-sep);
     font-size: 0.85rem;
 }
 .activity-feed li:last-child { border-bottom: none; }
 .activity-feed .activity-time {
-    color: #adb5bd;
+    font-family: var(--am-font-mono);
+    color: var(--am-text-2);
     font-size: 0.75rem;
     flex-shrink: 0;
     min-width: 48px;
@@ -242,8 +254,9 @@ use App\Models\Site as SiteModel;
     font-size: 0.7rem;
     flex-shrink: 0;
 }
+.activity-feed .activity-icon { background: var(--am-groupage-bg); color: var(--am-navy); }
 .activity-feed .activity-text { flex: 1; min-width: 0; }
-.activity-feed .activity-text strong { font-weight: 600; }
+.activity-feed .activity-text strong { font-family: var(--am-font-mono); font-weight: 600; }
 .activity-feed .activity-text .text-muted { font-size: 0.8rem; }
 
 /* Tasks list */
@@ -253,22 +266,28 @@ use App\Models\Site as SiteModel;
     align-items: center;
     gap: 10px;
     padding: 10px 0;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--am-sep);
 }
 .task-list li:last-child { border-bottom: none; }
 .task-list .task-priority {
-    width: 6px; height: 6px;
+    width: 8px; height: 8px;
     border-radius: 50%;
     flex-shrink: 0;
 }
+.task-list .task-priority.is-ok { background: var(--am-ok-dot); }
+.task-list .task-priority.is-soon { background: #E0A100; }
+.task-list .task-priority.is-late { background: #D42A1E; } /* rouge fixe : un retard reste rouge quel que soit l'accent */
 .task-list .task-info { flex: 1; min-width: 0; }
 .task-list .task-info .task-ref {
+    font-family: var(--am-font-mono);
     font-weight: 600;
     font-size: 0.85rem;
 }
+.task-list .task-info .task-ref a { color: var(--am-navy); text-decoration: none; }
+.task-list .task-info .task-ref a:hover { color: var(--am-accent); }
 .task-list .task-info .task-meta {
     font-size: 0.75rem;
-    color: #6c757d;
+    color: var(--am-text-2);
 }
 
 /* Quick actions */
@@ -283,17 +302,21 @@ use App\Models\Site as SiteModel;
     gap: 8px;
     padding: 10px 12px;
     border-radius: 8px;
-    border: 1px solid #e9ecef;
+    border: 1px solid var(--am-border-btn);
+    background: var(--am-surface);
     text-decoration: none;
-    color: #495057;
+    color: var(--am-menu-text);
     font-size: 0.82rem;
+    font-weight: 500;
     transition: all 0.15s;
 }
+.quick-actions a i { color: var(--am-text-2) !important; width: 16px; text-align: center; }
 .quick-actions a:hover {
-    background: #f0f4ff;
-    border-color: #0d6efd;
-    color: #0d6efd;
+    background: var(--am-accent-soft);
+    border-color: var(--am-accent);
+    color: var(--am-accent);
 }
+.quick-actions a:hover i { color: var(--am-accent) !important; }
 
 /* Responsive */
 @media (min-width: 768px) {
@@ -376,7 +399,7 @@ use App\Models\Site as SiteModel;
                                 </span>
                             </div>
                             <div class="progress">
-                                <div class="progress-bar <?= $pct >= 100 ? 'bg-success' : ($pct >= 75 ? 'bg-warning' : 'bg-primary') ?>"
+                                <div class="progress-bar <?= $pct >= 100 ? 'is-full' : ($pct >= 75 ? 'is-high' : '') ?>"
                                      style="width: <?= $pct ?>%; transition: width 0.5s ease;"></div>
                             </div>
                         </div>
@@ -413,22 +436,22 @@ use App\Models\Site as SiteModel;
                 <div class="kpi-grid">
                     <div class="kpi-card">
                         <div class="kpi-icon kpi-icon-pl"><i class="fas fa-list-alt"></i></div>
-                        <div class="kpi-value text-success"><?= (int)($stats['packingListsOpen'] ?? 0) ?></div>
+                        <div class="kpi-value"><?= (int)($stats['packingListsOpen'] ?? 0) ?></div>
                         <div class="kpi-label">PL Ouvertes</div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-icon kpi-icon-palette"><i class="fas fa-pallet"></i></div>
-                        <div class="kpi-value text-info"><?= (int)($stats['palettesOpen'] ?? 0) ?></div>
+                        <div class="kpi-value"><?= (int)($stats['palettesOpen'] ?? 0) ?></div>
                         <div class="kpi-label">Palettes Ouvertes</div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-icon kpi-icon-colis"><i class="fas fa-box"></i></div>
-                        <div class="kpi-value text-danger"><?= (int)($stats['colisScannedToday'] ?? 0) ?></div>
+                        <div class="kpi-value"><?= (int)($stats['colisScannedToday'] ?? 0) ?></div>
                         <div class="kpi-label">Colis Aujourd'hui</div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-icon kpi-icon-close"><i class="fas fa-check-circle"></i></div>
-                        <div class="kpi-value text-warning"><?= (int)($stats['packingListsClosedToday'] ?? 0) ?></div>
+                        <div class="kpi-value"><?= (int)($stats['packingListsClosedToday'] ?? 0) ?></div>
                         <div class="kpi-label">PL Fermées Auj.</div>
                     </div>
                 </div>
@@ -517,7 +540,7 @@ use App\Models\Site as SiteModel;
                             $isOverdue = $pl->ship_date < date('Y-m-d');
                         ?>
                         <li>
-                            <span class="task-priority" style="background: <?= $isOverdue ? '#dc3545' : ($isUrgent ? '#ffc107' : '#28a745') ?>;"></span>
+                            <span class="task-priority <?= $isOverdue ? 'is-late' : ($isUrgent ? 'is-soon' : 'is-ok') ?>"></span>
                             <div class="task-info">
                                 <div class="task-ref">
                                     <a href="<?= $baseUrl ?>/packing-lists/show/<?= $pl->id ?>"><?= htmlspecialchars($pl->reference) ?></a>
@@ -559,7 +582,7 @@ use App\Models\Site as SiteModel;
                 <?php foreach ($recentActivity as $act): ?>
                     <li>
                         <span class="activity-time"><?= (new DateTime($act['scan_date_time']))->format('H:i') ?></span>
-                        <span class="activity-icon" style="background: #e3f2fd; color: #1565c0;">
+                        <span class="activity-icon">
                             <i class="fas fa-box"></i>
                         </span>
                         <span class="activity-text">

@@ -24,7 +24,11 @@ function isActiveLink(string $linkPath, string $currentActivePath, bool $exactMa
 </style>
 <aside class="admin-sidebar">
     <div class="sidebar-header">
-        <a href="<?= htmlspecialchars($baseUrl) ?>/" class="app-logo"><?= htmlspecialchars($appName) ?></a>
+        <!-- Logo Art Martin + nom de l'application -->
+        <a href="<?= htmlspecialchars($baseUrl) ?>/" class="app-brand" title="<?= htmlspecialchars($appName) ?> — Tableau de bord">
+            <img src="<?= htmlspecialchars($baseUrl) ?>/img/logo-artmartin.jpg" alt="Art Martin" class="brand-logo" width="200" height="200">
+            <span class="brand-title">Listes de<br>colisage</span>
+        </a>
     </div>
     <nav class="sidebar-nav">
         <ul>

@@ -1,0 +1,260 @@
+/* public/css/theme.css — Palette Art Martin.
+ * 1) Jetons de couleur et polices (toute l'application).
+ * 2) Cadre commun : fond, barre latérale, en-tête (toute l'application).
+ * 3) Composants (boutons, liens, badges, tableaux, barres de progression) : seulement dans un conteneur .am-theme,
+ *    pour passer les écrans au nouveau design un par un (le tableau de bord d'abord).
+ * L'accent est fixe : rouge Art Martin.
+ */
+
+/* ---------- 1. Jetons ---------- */
+:root {
+    --am-accent: #D42A1E;                                            /* rouge Art Martin */
+    --am-accent-hover: color-mix(in srgb, var(--am-accent) 84%, #000); /* #B3221A pour le rouge */
+    --am-accent-soft: color-mix(in srgb, var(--am-accent) 10%, #fff);  /* onglet actif du menu */
+    --am-navy: #1E1F3D;            /* texte principal, boutons, bandeaux (bleu nuit très foncé) */
+
+    --am-bg: #F0F1F4;              /* fond de page */
+    --am-side-bg: #2A2D52;         /* barre latérale bleu nuit */
+    --am-side-text: #FFFFFF;       /* liens de la barre latérale */
+    --am-side-muted: #9EA3C7;      /* titres de section de la barre latérale */
+    --am-side-hover: rgba(255, 255, 255, .08);
+    --am-side-active: rgba(255, 255, 255, .16);
+    --am-surface: #FFFFFF;         /* cartes, en-tête, barre latérale */
+    --am-surface-2: #FAFBFC;       /* en-têtes de tableau, lignes de groupage */
+    --am-border: #E3E6EA;          /* bordures */
+    --am-border-btn: #D5DAE0;      /* bordures de boutons */
+    --am-sep: #EEF0F2;             /* séparateurs de lignes */
+    --am-progress-bg: #E9ECEF;     /* fond des barres de progression */
+    --am-groupage-bg: #E9ECF3;     /* badges « Groupage » */
+    --am-menu-text: #2B3540;       /* liens du menu */
+    --am-text-2: #5B6673;          /* texte secondaire, libellés */
+    --am-text-sub: #4D5560;        /* sous-lignes de groupage */
+    --am-text-on-navy: #C9D1D9;    /* texte secondaire sur bleu nuit */
+
+    --am-ok-bg: #E3F3EA;           /* badge « Ouverte » */
+    --am-ok-text: #145C3A;
+    --am-ok-dot: #1E7A4F;          /* pastille de validation du scan */
+    --am-scan-ok-bg: rgba(74, 222, 128, .14);
+    --am-scan-ok-border: rgba(74, 222, 128, .45);
+
+    --am-font: 'Nunito Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    --am-font-title: 'Space Grotesk', 'Inter', sans-serif;
+    --am-font-mono: 'IBM Plex Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    /* Les numéros déjà affichés en police monospace (colis, BL…) passent en IBM Plex Mono. */
+    --bs-font-monospace: var(--am-font-mono);
+}
+
+/* ---------- 2. Cadre commun ---------- */
+body {
+    font-family: var(--am-font);
+    font-size: .875rem;            /* 14 px */
+    font-weight: 500;              /* texte un peu plus épais, comme le modèle */
+    color: var(--am-navy);
+    background-color: var(--am-bg);
+}
+.admin-main-content { background-color: var(--am-bg); }
+
+/* Barre latérale bleu nuit, liens blancs, icônes dans des carrés de couleur */
+.admin-sidebar {
+    background-color: var(--am-side-bg);
+    color: var(--am-side-text);
+    border-right: 0;
+}
+.sidebar-header { border-bottom: 1px solid rgba(255, 255, 255, .10); }
+.sidebar-header .app-logo { font-weight: 700; color: var(--am-side-text); }
+/* En-tête de la barre latérale : logo Art Martin (carré blanc) + « Listes de colisage » */
+.sidebar-header { display: flex; align-items: center; text-align: left; padding: 12px 14px; }
+.app-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--am-side-text); }
+.app-brand:hover { color: var(--am-side-text); }
+.brand-logo { width: 38px; height: 38px; flex-shrink: 0; display: block; border-radius: 8px; background: #fff; padding: 2px; } /* public/img/logo-artmartin.jpg */
+.brand-title { font-weight: 700; font-size: .95rem; line-height: 1.15; color: var(--am-side-text); }
+@media (max-height: 700px) {
+    .sidebar-header { padding: 6px 14px; }
+    .brand-logo { width: 32px; height: 32px; }
+}
+
+.sidebar-nav { padding: 6px 8px; }
+.sidebar-nav li a { color: var(--am-side-text); border-radius: 6px; margin: 1px 0; padding: 0 10px; font-weight: 500; }
+.sidebar-nav li a > i:not(.nav-chevron) {
+    width: 24px; height: 24px; margin-right: 12px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 6px; font-size: .78em;
+    color: #fff; background: transparent;                      /* sans carré : tableau de bord, maintenance */
+}
+.sidebar-nav li a:hover { background-color: var(--am-side-hover); color: var(--am-side-text); }
+.sidebar-nav li a.active { background-color: var(--am-side-active); color: #fff; font-weight: 600; box-shadow: none; }
+.nav-section-title { color: var(--am-side-muted); padding-left: 12px; font-weight: 600; }
+.sidebar-nav .nav-group > .nav-sub { border-left-color: rgba(255, 255, 255, .25) !important; }
+.sidebar-nav .nav-sub li a { font-weight: 500; color: #E4E6F5; }
+.sidebar-footer { border-top-color: rgba(255, 255, 255, .10); }
+.sidebar-footer a { color: var(--am-side-text); }
+.sidebar-footer a:hover { color: #fff; }
+
+/* Couleur de chaque module (fond pastel, icône foncée) */
+.sidebar-nav a[href$="/users"] > i:first-child {  background: #DCE6FF; color: #3B5BDB !important; }
+.sidebar-nav a[href$="/roles"] > i:first-child {  background: #E5DBFF; color: #6741D9 !important; }
+.sidebar-nav a[href$="/permissions"] > i:first-child {  background: #D0EBFF; color: #1C7ED6 !important; }
+.sidebar-nav a[href$="/sites"] > i:first-child {  background: #C3FAE8; color: #0C8599 !important; }
+.sidebar-nav a[href$="/packing-lists"] > i:first-child {  background: #D7E7FB; color: #2F6FD0 !important; }
+.sidebar-nav a[href$="/palettes"] > i:first-child {  background: #E3DDFB; color: #6B4FD8 !important; }
+.sidebar-nav a[href$="/colis/scan"] > i:first-child {  background: #D9D4FA; color: #5940C8 !important; }
+.sidebar-nav a[href$="/search"] > i:first-child {  background: #FCE1EC; color: #C2255C !important; }
+.sidebar-nav a[href$="/theoretical-exports"] > i:first-child {  background: #FFE3D3; color: #D9480F !important; }
+.sidebar-nav a[href$="/commandes-blc"] > i:first-child {  background: #D3F2E3; color: #2B8A5E !important; }
+.sidebar-nav a[href$="/pre-bl-amf"] > i:first-child {  background: #FFF0C2; color: #B07A00 !important; }
+.sidebar-nav a[href$="/receptions"] > i:first-child {  background: #FDE0D9; color: #D9562F !important; }
+.sidebar-nav a[href$="/client-packing"] > i:first-child {  background: #FBE0EA; color: #C9437A !important; }
+.sidebar-nav a[href$="/settings"] > i:first-child {  background: #E9ECEF; color: #495057 !important; }
+
+/* En-tête blanc, avatar rond bleu clair */
+.admin-main-header { background-color: var(--am-surface); border-bottom: 1px solid var(--am-border); padding: 10px 28px; min-height: 60px; }
+.admin-main-header h1 { color: var(--am-navy); font-weight: 800; font-size: 1.45rem; }
+/* Titre de la page en haut du contenu, grand et gras */
+.admin-page-content > .page-title { font-weight: 700; font-size: 1.75rem; letter-spacing: -.01em; color: var(--am-navy); margin: 0 0 18px; line-height: 1.2; }
+.global-search-input { background: var(--am-bg); border-color: var(--am-border); }
+.global-search-input:focus { background: #fff; border-color: var(--am-side-bg); box-shadow: 0 0 0 .2rem rgba(42, 45, 82, .12); }
+.header-avatar { background: #E3ECFB; color: #3B5BDB; border: 1px solid #D0DCF5; }
+.admin-main-footer { background-color: transparent; border-top: 0; color: var(--am-text-2); }
+.admin-page-content { padding: 24px 28px; }
+
+/* Résultats de la recherche globale (en-tête) */
+.global-search-results .result-item:hover,
+.global-search-results .result-item.highlighted { background: var(--am-accent-soft); border-left-color: var(--am-accent); }
+.global-search-results .result-footer a { color: var(--am-accent); }
+.result-icon-colis { background: var(--am-ok-bg); color: var(--am-ok-text); }
+.result-icon-palette { background: var(--am-groupage-bg); color: var(--am-navy); }
+.result-icon-pl { background: var(--am-accent-soft); color: var(--am-accent); }
+
+/* ---------- 3. Composants, dans .am-theme (zone de contenu de toutes les pages) ---------- */
+/* Couleurs d'état fixes : elles ne suivent pas l'accent réglable */
+.am-theme {
+    color: var(--am-navy);
+    --am-danger: #D42A1E; --am-danger-hover: #B3221A; --am-danger-soft: #FBEAE8; --am-danger-text: #8E1C14;
+    --am-info: #0B6E99;
+}
+/* Liens texte en foncé, soulignés au survol (pas les boutons, badges, onglets, menus déroulants ou listes) */
+.am-theme a:not(.btn):not(.badge):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link) { color: var(--am-navy); text-decoration: none; }
+.am-theme a:not(.btn):not(.badge):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link):hover { color: var(--am-navy); text-decoration: underline; }
+.am-theme .text-muted { color: var(--am-text-2) !important; }
+.am-theme .text-primary, .am-theme .text-dark { color: var(--am-navy) !important; }
+.am-theme .text-success { color: var(--am-ok-text) !important; }
+.am-theme .text-danger { color: var(--am-danger) !important; }
+.am-theme .text-info { color: var(--am-info) !important; }
+.am-theme .num { font-family: var(--am-font-mono); font-variant-numeric: tabular-nums; }
+.am-theme h1, .am-theme h2, .am-theme h3, .am-theme h4, .am-theme h5, .am-theme h6 { color: inherit; }
+
+/* Boutons : pleins en bleu nuit, secondaires et contours neutres, danger en rouge */
+.am-theme .btn { font-weight: 500; }
+.am-theme .btn-primary, .am-theme .btn-success, .am-theme .btn-dark {
+    background-color: var(--am-navy); border-color: var(--am-navy); color: #fff;
+}
+.am-theme .btn-primary:hover, .am-theme .btn-success:hover, .am-theme .btn-dark:hover,
+.am-theme .btn-primary:focus, .am-theme .btn-success:focus, .am-theme .btn-dark:focus,
+.am-theme .btn-primary:active, .am-theme .btn-success:active {
+    background-color: color-mix(in srgb, var(--am-navy) 85%, #000); border-color: color-mix(in srgb, var(--am-navy) 85%, #000); color: #fff;
+}
+.am-theme .btn-info { background-color: var(--am-info); border-color: var(--am-info); color: #fff; }
+.am-theme .btn-info:hover, .am-theme .btn-info:focus { background-color: color-mix(in srgb, var(--am-info) 85%, #000); border-color: color-mix(in srgb, var(--am-info) 85%, #000); color: #fff; }
+.am-theme .btn-danger { background-color: var(--am-danger); border-color: var(--am-danger); color: #fff; }
+.am-theme .btn-danger:hover, .am-theme .btn-danger:focus { background-color: var(--am-danger-hover); border-color: var(--am-danger-hover); color: #fff; }
+.am-theme .btn-secondary, .am-theme .btn-light,
+.am-theme .btn-outline-primary, .am-theme .btn-outline-success, .am-theme .btn-outline-secondary,
+.am-theme .btn-outline-warning, .am-theme .btn-outline-info, .am-theme .btn-outline-dark {
+    background-color: var(--am-surface); border-color: var(--am-border-btn); color: var(--am-navy);
+}
+.am-theme .btn-secondary:hover, .am-theme .btn-light:hover,
+.am-theme .btn-outline-primary:hover, .am-theme .btn-outline-success:hover, .am-theme .btn-outline-secondary:hover,
+.am-theme .btn-outline-warning:hover, .am-theme .btn-outline-info:hover, .am-theme .btn-outline-dark:hover,
+.am-theme .btn-outline-primary.active, .am-theme .btn-outline-secondary.active {
+    background-color: var(--am-surface-2); border-color: var(--am-navy); color: var(--am-navy);
+}
+.am-theme .btn-outline-danger { background-color: var(--am-surface); border-color: var(--am-border-btn); color: var(--am-danger); }
+.am-theme .btn-outline-danger:hover { background-color: var(--am-danger-soft); border-color: var(--am-danger); color: var(--am-danger); }
+.am-theme .btn-check:checked + .btn-outline-primary, .am-theme .btn-check:checked + .btn-outline-secondary { background-color: var(--am-navy); border-color: var(--am-navy); color: #fff; }
+
+/* Formulaires */
+.am-theme .form-select, .am-theme .form-control { border-color: var(--am-border-btn); color: var(--am-navy); }
+.am-theme .form-select:focus, .am-theme .form-control:focus { border-color: var(--am-navy); box-shadow: 0 0 0 .2rem rgba(31, 42, 68, .12); }
+.am-theme .form-control.is-invalid, .am-theme .form-select.is-invalid { border-color: var(--am-danger); }
+.am-theme .form-check-input:checked { background-color: var(--am-navy); border-color: var(--am-navy); }
+.am-theme .form-label { color: var(--am-text-2); }
+
+/* Cartes et fenêtres */
+.am-theme .card { border-color: #DADCE2; border-radius: 4px; box-shadow: none; }
+.am-theme .card-header { background-color: var(--am-surface); border-bottom-color: var(--am-sep); color: var(--am-navy); font-weight: 600; font-size: 1.15rem; padding: .95rem 1.25rem; }
+.am-theme .card-header h1, .am-theme .card-header h2, .am-theme .card-header h3,
+.am-theme .card-header h4, .am-theme .card-header h5, .am-theme .card-header h6 { font-weight: 600; }
+.am-theme .card-footer { background-color: var(--am-surface-2); border-top-color: var(--am-sep); }
+/* En-têtes colorés (dont le bandeau de scan « Palette active ») : bleu nuit */
+.am-theme .card-header.bg-primary, .am-theme .card-header.bg-success, .am-theme .card-header.bg-dark, .am-theme .card-header.bg-info,
+.am-theme .modal-header.bg-info, .am-theme .modal-header.bg-primary {
+    background-color: var(--am-navy) !important; color: #fff; border-bottom-color: var(--am-navy);
+}
+.am-theme .modal-content { border-color: var(--am-border); border-radius: 10px; }
+.am-theme .modal-header, .am-theme .modal-footer { border-color: var(--am-sep); }
+
+/* Badges */
+.am-theme .badge-open, .am-theme .badge.bg-success { background-color: var(--am-ok-bg) !important; color: var(--am-ok-text) !important; }
+.am-theme .badge.bg-warning { background-color: var(--am-accent-soft) !important; color: var(--am-accent) !important; }
+.am-theme .badge-groupage, .am-theme .badge.bg-secondary, .am-theme .badge.bg-light { background-color: var(--am-groupage-bg) !important; color: var(--am-navy) !important; }
+.am-theme .badge.bg-primary, .am-theme .badge.bg-dark { background-color: var(--am-navy) !important; color: #fff !important; }
+.am-theme .badge.bg-info { background-color: var(--am-info) !important; color: #fff !important; }
+.am-theme .badge.bg-danger { background-color: var(--am-danger) !important; color: #fff !important; }
+
+/* Messages */
+.am-theme .alert { border-radius: 8px; }
+.am-theme .alert-success { background-color: var(--am-ok-bg); border-color: color-mix(in srgb, var(--am-ok-dot) 30%, #fff); color: var(--am-ok-text); }
+.am-theme .alert-info, .am-theme .alert-secondary { background-color: var(--am-groupage-bg); border-color: var(--am-border-btn); color: var(--am-navy); }
+.am-theme .alert-danger { background-color: var(--am-danger-soft); border-color: color-mix(in srgb, var(--am-danger) 30%, #fff); color: var(--am-danger-text); }
+
+/* Barres de progression : bleu nuit, accent à partir de 75 %, vert une fois pleine */
+.am-theme .progress { background-color: var(--am-progress-bg); }
+.am-theme .progress-bar { background-color: var(--am-navy); }
+.am-theme .progress-bar.is-high, .am-theme .progress-bar.bg-warning { background-color: var(--am-accent) !important; }
+.am-theme .progress-bar.is-full, .am-theme .progress-bar.bg-success { background-color: var(--am-ok-dot) !important; }
+.am-theme .progress-bar.bg-primary { background-color: var(--am-navy) !important; }
+
+/* Tableaux */
+.am-theme .table {
+    --bs-table-bg: var(--am-surface);            /* lignes blanches sur le fond de page gris */
+    --bs-table-striped-bg: var(--am-surface-2);
+    --bs-table-hover-bg: color-mix(in srgb, var(--am-navy) 4%, #fff);
+    color: var(--am-navy);
+    border-color: var(--am-sep);
+}
+.am-theme .table > :not(caption) > * > * { border-bottom-color: var(--am-sep); }
+.am-theme .table > :not(:first-child) { border-top-color: var(--am-border); }
+/* En-têtes de tableau : texte gris discret sur fond blanc, ligne de séparation sous l'en-tête */
+.am-theme .table thead:not(.table-dark) th, .am-theme .table-light th { background-color: var(--am-surface); color: var(--am-navy); border-bottom: 1px solid #B9BACF; font-weight: 500; font-size: .8rem; }
+.am-theme .table > tbody > tr > td { padding: .55rem .75rem; font-weight: 500; font-size: .875rem; color: var(--am-navy); }
+/* Pas de lignes zébrées : toutes les lignes en blanc, séparateurs gris bleuté */
+.am-theme .table { --bs-table-striped-bg: var(--am-surface); }
+.am-theme .table > :not(caption) > * > * { border-bottom-color: #D6D7E2; }
+.am-theme table.dataTable.table-striped > tbody > tr.odd > * { box-shadow: none; }
+/* Lignes horizontales seulement (pas de traits verticaux entre colonnes) */
+.am-theme .table:not(.table-bordered) > :not(caption) > * > * { border-left: 0; border-right: 0; }
+.am-theme .table:not(.table-bordered) { border-left: 0; border-right: 0; }
+.am-theme .table-light { --bs-table-bg: var(--am-surface-2); }
+.am-theme .table-dark { --bs-table-bg: var(--am-navy); --bs-table-border-color: color-mix(in srgb, var(--am-navy) 80%, #fff); }
+.am-theme .table-secondary { --bs-table-bg: var(--am-surface-2); color: var(--am-text-sub); }
+.am-theme table.dataTable thead th { background-color: var(--am-surface-2); }
+/* DataTables : rayures et survol discrets (au lieu d'une ombre grise à 5 %) */
+.am-theme table.dataTable.table-striped > tbody > tr.odd > * { box-shadow: inset 0 0 0 9999px var(--am-surface-2); }
+.am-theme table.dataTable.table-hover > tbody > tr:hover > *,
+.am-theme table.dataTable.display > tbody > tr:hover > * { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--am-navy) 5%, #fff); }
+.am-theme table.dataTable > tbody > tr.selected > * { box-shadow: inset 0 0 0 9999px var(--am-accent-soft); color: var(--am-navy); }
+.am-theme .dataTables_wrapper .dataTables_paginate .page-item.active .page-link { background-color: var(--am-navy); border-color: var(--am-navy); }
+
+/* Pagination, onglets, listes, menus déroulants */
+.am-theme .page-link { color: var(--am-navy); border-color: var(--am-border); }
+.am-theme .page-item.active .page-link { background-color: var(--am-navy); border-color: var(--am-navy); color: #fff; }
+.am-theme .nav-tabs { border-bottom-color: var(--am-border); }
+.am-theme .nav-tabs .nav-link { color: var(--am-text-2); }
+.am-theme .nav-tabs .nav-link.active { color: var(--am-navy); border-color: var(--am-border) var(--am-border) var(--am-surface); box-shadow: inset 0 3px 0 var(--am-accent); }
+.am-theme .nav-pills .nav-link.active { background-color: var(--am-navy); }
+.am-theme .list-group-item { border-color: var(--am-sep); color: var(--am-navy); }
+.am-theme .list-group-item.active { background-color: var(--am-navy); border-color: var(--am-navy); color: #fff; }
+.am-theme .dropdown-item:active, .dropdown-item.active { background-color: var(--am-navy); }
+
+/* Lignes de colis enfants (groupage) */
+.am-theme tr.child-row td { color: var(--am-text-sub); }

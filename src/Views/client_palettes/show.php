@@ -42,7 +42,7 @@ $manageUrl = $baseUrl . '/client-palettes?client=' . urlencode($palette->destina
                     <?php elseif ($palette->isClosed()): ?>
                         <span class="badge bg-success align-middle">Clôturée</span>
                     <?php else: ?>
-                        <span class="badge bg-warning text-dark align-middle">Ouverte</span>
+                        <span class="badge badge-open align-middle">Ouverte</span>
                     <?php endif; ?>
                 </h5>
                 <div class="text-muted small">

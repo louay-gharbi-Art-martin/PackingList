@@ -196,10 +196,11 @@ function showToast(message, type) {
     toast.innerHTML = '<i class="' + (icons[type] || icons.info) + '"></i> ' + message;
     toast.style.cssText = 'pointer-events:auto;min-width:280px;max-width:420px;padding:12px 20px;border-radius:8px;color:white;font-weight:500;box-shadow:0 4px 12px rgba(0,0,0,0.15);animation:slideInRight 0.4s ease-out forwards;display:flex;align-items:center;gap:10px;';
     
-    if (type === 'error') toast.style.background = '#dc3545';
-    else if (type === 'success') toast.style.background = '#28a745';
+    // Palette Art Martin : rouge, vert de validation, bleu nuit pour l'information
+    if (type === 'error') toast.style.background = '#D42A1E';
+    else if (type === 'success') toast.style.background = '#1E7A4F';
     else if (type === 'warning') { toast.style.background = '#ffc107'; toast.style.color = '#333'; }
-    else toast.style.background = '#17a2b8';
+    else toast.style.background = '#1F2A44';
     
     container.appendChild(toast);
     setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3000);

@@ -57,7 +57,7 @@ $pct = $progress['total'] > 0 ? round($progress['placed'] * 100 / $progress['tot
                             <?php elseif ($p->isClosed()): ?>
                                 <span class="badge bg-success">Clôturée</span>
                             <?php else: ?>
-                                <span class="badge bg-warning text-dark">Ouverte</span>
+                                <span class="badge badge-open">Ouverte</span>
                             <?php endif; ?>
                         </td>
                         <td><?= $p->nbColis ?></td>

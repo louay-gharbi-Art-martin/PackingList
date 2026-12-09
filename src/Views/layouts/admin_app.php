@@ -287,14 +287,19 @@ $pageTitle = $pageTitle ?? 'Application';
             }
         }
     </style>
-</head>
+
+    <!-- Palette Art Martin : polices et thème (accent fixe, défini dans theme.css) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Nunito+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl) ?>/css/theme.css?v=<?= @filemtime(PUBLIC_PATH . '/css/theme.css') ?: 1 ?>"></head>
 <body>
     <div class="admin-layout">
         <?php include VIEWS_PATH . '/partials/_admin_sidebar.php'; ?>
         <main class="admin-main-content">
             <header class="admin-main-header">
-                <h1><?= htmlspecialchars($pageTitle) ?></h1>
-                
+                <?php // Titre de la page : affiché en haut du contenu (voir .page-title), plus dans l'en-tête ?>
+
                 <!-- Barre de recherche globale persistante -->
                 <?php if (\App\Lib\Auth::isLoggedIn()): ?>
                 <div class="global-search-wrapper">
@@ -348,7 +353,8 @@ $pageTitle = $pageTitle ?? 'Application';
                     <a href="<?= htmlspecialchars($baseUrl) ?>/maintenance" class="ms-auto alert-link">Gérer</a>
                 </div>
             <?php endif; ?>
-            <div class="admin-page-content">
+            <div class="admin-page-content am-theme"><!-- am-theme : palette Art Martin (public/css/theme.css) -->
+                <h1 class="page-title"><?= htmlspecialchars($pageTitle) ?></h1>
                 <!-- Messages Flash (gérés par le layout) -->
                 <?php
                 if (session_status() === PHP_SESSION_NONE) { session_start(); }
@@ -367,7 +373,7 @@ $pageTitle = $pageTitle ?? 'Application';
                 ?>
                 <?= $content ?? 'Contenu non défini.' ?>
             </div>
-            <footer class="admin-main-footer"><p>© <?= date('Y') ?> <?= htmlspecialchars($appName) ?>. Tous droits réservés.</p></footer>
+            <footer class="admin-main-footer"><p class="mb-0">© <?= date('Y') ?> PackingList by Art Martin · Développé par Louay Gharbi</p></footer>
         </main>
     </div>
 
